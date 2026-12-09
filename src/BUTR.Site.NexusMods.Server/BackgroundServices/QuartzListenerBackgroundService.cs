@@ -1,14 +1,18 @@
 using BUTR.Site.NexusMods.DependencyInjection;
+using BUTR.Site.NexusMods.Domain;
+using BUTR.Site.NexusMods.Domain.Entities;
+using BUTR.Site.NexusMods.Domain.Entities.Json;
+using BUTR.Site.NexusMods.Domain.Primitives;
+using BUTR.Site.NexusMods.Domain.Repository;
 using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Models;
-using BUTR.Site.NexusMods.Server.Models.Database;
 using BUTR.Site.NexusMods.Server.Models.Quartz;
-using BUTR.Site.NexusMods.Server.Repositories;
 using BUTR.Site.NexusMods.Server.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+
+using NodaTime.Extensions;
 
 using Quartz;
 
@@ -30,14 +34,19 @@ internal sealed class QuartzListenerBackgroundService : BackgroundService
     private readonly ILogger _logger;
     private readonly IServiceScopeFactory _serviceScopeFactory;
     private readonly IQuartzEventProviderService _quartzEventProviderService;
-    private readonly Channel<Func<IUnitOfWrite, CancellationToken, ValueTask>> _taskQueue;
+    private readonly Channel<Func<IUnitOfWorkFactory, CancellationToken, ValueTask>> _taskQueue;
 
     public QuartzListenerBackgroundService(ILogger<QuartzListenerBackgroundService> logger, IServiceScopeFactory serviceScopeFactory, IQuartzEventProviderService quartzEventProviderService)
     {
         _logger = logger;
         _serviceScopeFactory = serviceScopeFactory;
         _quartzEventProviderService = quartzEventProviderService;
-        _taskQueue = Channel.CreateUnbounded<Func<IUnitOfWrite, CancellationToken, ValueTask>>(new UnboundedChannelOptions { SingleReader = true });
+        _taskQueue = Channel.CreateBounded<Func<IUnitOfWorkFactory, CancellationToken, ValueTask>>(new BoundedChannelOptions(capacity: 1024)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
+        });
 
         _quartzEventProviderService.OnJobToBeExecuted += OnJobToBeExecuted;
         _quartzEventProviderService.OnJobWasExecuted += OnJobWasExecuted;
@@ -53,138 +62,121 @@ internal sealed class QuartzListenerBackgroundService : BackgroundService
         base.Dispose();
     }
 
-    private void OnJobToBeExecuted(object? sender, QuartzEventArgs<IJobExecutionContext> e) =>
-        QueueInsertTask(CreateScheduleJobLogEntry(e.Args));
-
-    private void OnJobWasExecuted(object? sender, JobWasExecutedEventArgs e)
+    private void OnJobToBeExecuted(object? s, QuartzEventArgs<IJobExecutionContext> e)
     {
-        QueueUpdateTask(CreateScheduleJobLogEntry(e.JobExecutionContext, e.JobException, true));
+        QueueUpsertTask(CreateScheduleJobLogEntry(e.Args));
     }
 
-    private void OnJobExecutionVetoed(object? sender, QuartzEventArgs<IJobExecutionContext> e) =>
-        QueueUpdateTask(CreateScheduleJobLogEntry(e.Args, defaultIsSuccess: false) with
-        {
-            IsVetoed = true
-        });
+    private void OnJobWasExecuted(object? s, JobWasExecutedEventArgs e)
+    {
+        QueueUpsertTask(CreateScheduleJobLogEntry(e.JobExecutionContext, e.JobException, true));
+    }
+
+    private void OnJobExecutionVetoed(object? s, QuartzEventArgs<IJobExecutionContext> e)
+    {
+        var entry = CreateScheduleJobLogEntry(e.Args, defaultIsSuccess: false);
+        entry.IsVetoed = true;
+        QueueUpsertTask(entry);
+    }
 
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        await using var scope = _serviceScopeFactory.CreateAsyncScope();
-        var unitOfWorkFactory = scope.ServiceProvider.GetRequiredService<IUnitOfWorkFactory>();
-
-        await MarkIncompleteExecutionAsync(unitOfWorkFactory, ct);
-
         while (!ct.IsCancellationRequested)
-            await ProcessTaskAsync(unitOfWorkFactory, ct);
+            await ProcessTaskAsync(ct);
     }
 
-    private async Task MarkIncompleteExecutionAsync(IUnitOfWorkFactory unitOfWorkFactory, CancellationToken ct)
-    {
-        try
-        {
-            await using var unitOfWrite = unitOfWorkFactory.CreateUnitOfWrite(TenantId.None);
-
-            await unitOfWrite.QuartzExecutionLogs.MarkIncompleteAsync(ct);
-            await unitOfWrite.SaveChangesAsync(CancellationToken.None);
-        }
-        catch (OperationCanceledException)
-        {
-            // Prevent throwing if stoppingToken was signaled
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred while updating executing status to incomplete status");
-        }
-    }
-
-    private async Task ProcessTaskAsync(IUnitOfWorkFactory unitOfWorkFactory, CancellationToken ct = default)
+    private async Task ProcessTaskAsync(CancellationToken ct)
     {
         var batch = await GetBatchAsync(ct);
+        _logger.LogInformation("Processing batch of {Count}", batch.Count);
 
-        _logger.LogInformation("Got a batch with {TaskCount} task(s). Saving to data store", batch.Count);
+        // Scope per batch: it tracks every transient unit of write resolved from it until disposed.
+        await using var scope = _serviceScopeFactory.CreateAsyncScope().WithTenant(TenantId.None);
+        var unitOfWorkFactory = scope.ServiceProvider.GetRequiredService<IUnitOfWorkFactory>();
 
-        await using var unitOfWrite = unitOfWorkFactory.CreateUnitOfWrite(TenantId.None);
-        try
+        // Isolate each work item: one failing log write must not drop the rest of the batch.
+        foreach (var workItem in batch)
         {
-            foreach (var workItem in batch)
-                await workItem(unitOfWrite, ct);
-            await unitOfWrite.SaveChangesAsync(CancellationToken.None);
-        }
-        catch (OperationCanceledException)
-        {
-            // Prevent throwing if stoppingToken was signaled
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred executing task work item");
+            try
+            {
+                await workItem(unitOfWorkFactory, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break; // normal on shutdown
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error executing a Quartz execution-log work item; continuing with the batch");
+            }
         }
     }
 
-    private void QueueTask(Func<IUnitOfWrite, CancellationToken, ValueTask> task)
+    private void QueueUpsertTask(QuartzExecutionLogEntity log) => QueueTask(async (unitOfWorkFactory, ct) =>
     {
+        await using var unitOfWrite = unitOfWorkFactory.CreateUnitOfWrite();
+
+        await unitOfWrite.ExecuteInTransactionAsync(async ct2 =>
+        {
+            await unitOfWrite.AddOrUpdateAsync(log, (db, ins) => new QuartzExecutionLogEntity
+            {
+                RunInstanceId = db.RunInstanceId,
+                JobName = db.JobName,
+                JobGroup = db.JobGroup,
+                TriggerName = db.TriggerName,
+                TriggerGroup = db.TriggerGroup,
+                FireTimeUtc = db.FireTimeUtc,
+
+                TenantId = ins.TenantId,
+                IsSuccess = ins.IsSuccess,
+                IsException = ins.IsException,
+                IsVetoed = ins.IsVetoed,
+                ErrorMessage = ins.ErrorMessage,
+                ExecutionLogDetail = ins.ExecutionLogDetail,
+                Result = ins.Result,
+                ReturnCode = ins.ReturnCode,
+                JobRunTime = ins.JobRunTime,
+                RetryCount = ins.RetryCount,
+                ScheduleFireTimeUtc = ins.ScheduleFireTimeUtc,
+            }, ct2);
+
+            await unitOfWrite.SaveChangesAsync(ct2);
+        }, ct);
+    });
+
+
+    private void QueueTask(Func<IUnitOfWorkFactory, CancellationToken, ValueTask> task)
+    {
+        // Producers are synchronous Quartz listener callbacks and cannot await backpressure. When the bounded queue is
+        // full (DB writer stalled) the best-effort log entry is dropped with a warning; throwing would propagate into
+        // Quartz's listener pipeline and disrupt jobs.
         if (!_taskQueue.Writer.TryWrite(task))
-        {
-            // Should not happen since it's unbounded Channel. It 'should' only fail if we call writer.Complete()
-            throw new InvalidOperationException("Failed to write the log message");
-        }
+            _logger.LogWarning("Quartz execution-log queue is full; dropping a log entry.");
     }
 
-    private async Task<List<Func<IUnitOfWrite, CancellationToken, ValueTask>>> GetBatchAsync(CancellationToken ct)
+    private async Task<List<Func<IUnitOfWorkFactory, CancellationToken, ValueTask>>> GetBatchAsync(CancellationToken ct)
     {
-        await _taskQueue.Reader.WaitToReadAsync(ct);
+        // Blocks until at least one item is available or the token is cancelled.
+        var first = await _taskQueue.Reader.ReadAsync(ct);
 
-        var batch = new List<Func<IUnitOfWrite, CancellationToken, ValueTask>>();
-
-        while (batch.Count < MAX_BATCH_SIZE && _taskQueue.Reader.TryRead(out var dbTask))
+        var batch = new List<Func<IUnitOfWorkFactory, CancellationToken, ValueTask>>(MAX_BATCH_SIZE)
         {
-            batch.Add(dbTask);
-        }
+            first,
+        };
+
+        while (batch.Count < MAX_BATCH_SIZE && _taskQueue.Reader.TryRead(out var next))
+            batch.Add(next);
 
         return batch;
     }
-
-    private void QueueUpdateTask(QuartzExecutionLogEntity log) => QueueTask(async (dbContext, ct) =>
-    {
-        try
-        {
-            await Task.Yield();
-            var existingJob = await dbContext.QuartzExecutionLogs.FirstOrDefaultAsync(x =>
-                x.RunInstanceId == log.RunInstanceId &&
-                x.JobName == log.JobName &&
-                x.JobGroup == log.JobGroup &&
-                x.TriggerName == log.TriggerName &&
-                x.TriggerGroup == log.TriggerGroup &&
-                x.FireTimeUtc == log.FireTimeUtc, null, ct);
-            dbContext.QuartzExecutionLogs.Update(existingJob!, log with { LogId = existingJob!.LogId });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred while updating execution log with job key [{JobGroup}.{JobName}] trigger key [{TriggerGroup}.{TriggerName}] run instance id [{RunInstanceId}]",
-                log.JobGroup, log.JobName, log.TriggerGroup, log.TriggerName, log.RunInstanceId);
-        }
-    });
-
-    private void QueueInsertTask(QuartzExecutionLogEntity log) => QueueTask(async (dbContext, ct) =>
-    {
-        try
-        {
-            await Task.Yield();
-            dbContext.QuartzExecutionLogs.Add(log);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred while adding execution log with job key [{JobGroup}.{JobName}] trigger key [{TriggerGroup}.{TriggerName}] run instance id [{RunInstanceId}]",
-                log.JobGroup, log.JobName, log.TriggerGroup, log.TriggerName, log.RunInstanceId);
-        }
-    });
 
     private static QuartzExecutionLogEntity CreateScheduleJobLogEntry(IJobExecutionContext context, JobExecutionException? jobException = null, bool? defaultIsSuccess = null)
     {
         var result = context.Result != null ? Convert.ToString(context.Result, CultureInfo.InvariantCulture) : null;
         var isSuccess = jobException == null ? context.GetIsSuccess() ?? defaultIsSuccess : false;
 
-        var logDetail = new QuartzExecutionLogDetailEntity
+        var logDetail = new QuartzExecutionLogDetailModel
         {
             ExecutionDetails = context.GetExecutionDetails(),
 
@@ -195,16 +187,16 @@ internal sealed class QuartzListenerBackgroundService : BackgroundService
 
         var log = new QuartzExecutionLogEntity
         {
-            LogId = 0,
+            TenantId = context.GetTenant(),
             RunInstanceId = context.FireInstanceId,
             JobName = context.JobDetail.Key.Name,
             JobGroup = context.JobDetail.Key.Group,
             TriggerName = context.Trigger.Key.Name,
             TriggerGroup = context.Trigger.Key.Group,
-            FireTimeUtc = context.FireTimeUtc,
-            JobRunTime = context.JobRunTime,
+            FireTimeUtc = context.FireTimeUtc.ToInstant(),
+            JobRunTime = context.JobRunTime.ToDuration(),
 
-            ScheduleFireTimeUtc = context.ScheduledFireTimeUtc,
+            ScheduleFireTimeUtc = context.ScheduledFireTimeUtc?.ToInstant(),
 
             RetryCount = context.RefireCount,
 

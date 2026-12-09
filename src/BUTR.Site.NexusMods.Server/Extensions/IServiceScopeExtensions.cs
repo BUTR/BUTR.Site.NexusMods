@@ -1,11 +1,12 @@
-using BUTR.Site.NexusMods.Server.Contexts;
+using BUTR.Site.NexusMods.Domain.Primitives;
+using BUTR.Site.NexusMods.Domain.Services;
 using BUTR.Site.NexusMods.Server.Models;
 
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BUTR.Site.NexusMods.Server.Extensions;
 
-public static class IServiceScopeExtensions
+internal static class IServiceScopeExtensions
 {
     public static TServiceScope WithTenant<TServiceScope>(this TServiceScope serviceScope, TenantId tenant) where TServiceScope : IServiceScope
     {

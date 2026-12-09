@@ -3,62 +3,81 @@ name: Publish Frontend
 on:
   push:
     branches:
-      - master
+      - v3
     paths:
       - '.github/workflows/frontend.yml'
-      - 'src/**'
-      - '!src/BUTR.Site.NexusMods.Server/**'
-      - 'build/**'
+      - 'src/frontend/**'
+      - 'src/BUTR.Site.NexusMods.Server.json'
   workflow_dispatch:
 
-env:
-  # Disable the .NET logo in the console output.
-  DOTNET_NOLOGO: true
-  # Disable the .NET first time experience to skip caching NuGet packages and speed up the build.
-  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
-  # Disable sending .NET CLI telemetry to Microsoft.
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
+# deployments: write lets the Cloudflare step record a GitHub deployment.
+permissions:
+  contents: read
+  deployments: write
 
+concurrency:
+  group: frontend-deploy
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
     steps:
-    - name: Setup
-      uses: butr/actions-common-setup@v2
-      with:
-        fetch-depth: 0
-        github-token: ${{secrets.GITHUB_TOKEN}}
+      - name: Checkout
+        uses: actions/checkout@v7
 
-    - name: Setup .NET 8
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 8.x.x
+      # Before pnpm: pnpm 11 needs Node 22.13+.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
-    - name: Build Server
-      run: dotnet build src/BUTR.Site.NexusMods.Server/BUTR.Site.NexusMods.Server.csproj --configuration Release;
+      # Version comes from package.json `packageManager`; action paths are repo-root relative.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: src/frontend/package.json
+          cache: true
+          cache_dependency_path: src/frontend/pnpm-lock.yaml
 
-    - name: Restore Workload
-      run: dotnet workload restore src/BUTR.Site.NexusMods.Client/BUTR.Site.NexusMods.Client.csproj;
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
-    - name: Publish Client
-      run: dotnet publish src/BUTR.Site.NexusMods.Client/BUTR.Site.NexusMods.Client.csproj --configuration Release --output build;
-    
-    - name: Change base href in index.html
-      run: sed -i 's/<base href="\/" \/>/<base href="\/BUTR.Site.NexusMods\/" \/>/g' build/wwwroot/index.html
+      # The generated client and route tree are not committed; both are
+      # reproduced here from the committed OpenAPI document.
+      - name: Generate API client
+        run: pnpm api:generate
 
-    # copy index.html to 404.html to serve the same file when a file is not found
-    - name: copy index.html to 404.html
-      run: cp build/wwwroot/index.html build/wwwroot/404.html
+      - name: Typecheck
+        run: pnpm typecheck
 
-    # add .nojekyll file to tell GitHub pages to not treat this as a Jekyll project. (Allow files and folders starting with an underscore)
-    - name: Add .nojekyll file
-      run: touch build/wwwroot/.nojekyll
+      - name: Lint
+        run: pnpm lint
 
-    - name: Deploy to Github Pages
-      uses: crazy-max/ghaction-github-pages@v4
-      with:
-        target_branch: gh-pages
-        build_dir: build/wwwroot
-      env:
-        GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Runs the dev server at `/`; VITE_BASE is scoped to the build step only.
+      - name: E2E (demo mode)
+        run: pnpm e2e
+
+      - name: Build
+        run: pnpm build
+
+      # Served from the domain root. With no top-level 404.html, Cloudflare Pages serves index.html for deep links.
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy src/frontend/dist --project-name=sitenexusmods --branch=${{ github.ref_name }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}

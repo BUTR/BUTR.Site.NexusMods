@@ -1,4 +1,4 @@
-using BUTR.Site.NexusMods.Server.Models;
+using BUTR.Site.NexusMods.Domain.Primitives;
 
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -10,7 +10,7 @@ using System.Linq;
 namespace BUTR.Site.NexusMods.Server.Utils.BindingSources;
 
 [AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property)]
-public sealed class BindTenantAttribute : ValidationAttribute, IBindingSourceMetadata, IModelNameProvider, IFromHeaderMetadata, IBindIgnore
+public sealed class BindTenantAttribute : ValidationAttribute, IBindingSourceMetadata, IModelNameProvider, IFromHeaderMetadata
 {
     public BindingSource BindingSource => BindingSource.Header;
     public string Name => "Tenant";

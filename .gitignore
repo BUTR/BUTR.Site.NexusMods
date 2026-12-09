@@ -356,3 +356,18 @@ MigrationBackup/
 /src/BUTR.Site.NexusMods.ServerClient/.config/dotnet-tools.json
 /src/BUTR.Site.NexusMods.Server/appsettings.Development.json
 /src/BUTR.Site.NexusMods.Client/wwwroot/appsettings.Development.json
+/src/.idea/.idea.BUTR.Site.NexusMods/.idea/*
+/src/BUTR.Site.NexusMods.ServerClient/Api/*
+/src/BUTR.Site.NexusMods.ServerClient/Client/*
+/src/BUTR.Site.NexusMods.ServerClient/Model/*
+/src/temp-open-api-client/*
+/src/BUTR.Site.NexusMods.ServerClientOpenApi/*
+/src/url_list.txt
+/src/BUTR.Site.NexusMods.Server.ValueObjects.UnitGenerator/*
+
+# Local secrets
+/src/BUTR.Site.NexusMods.Server/steam-refresh-token.txt
+/src/BUTR.Site.NexusMods.Server/*.sqlite3
+
+# local live-test stack state (.claude/skills/live-test)
+.livetest/

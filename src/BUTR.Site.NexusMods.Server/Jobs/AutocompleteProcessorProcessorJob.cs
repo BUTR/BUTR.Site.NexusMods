@@ -1,87 +1,67 @@
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateCrashReportExceptionTypes;
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateCrashReportGameVersions;
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateCrashReportModuleIds;
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateCrashReportModuleIdVersionPairs;
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateCrashReportModuleVersions;
+using BUTR.Site.NexusMods.Application.Autocomplete.Commands.UpdateLinkedModuleIdsMods;
+using BUTR.Site.NexusMods.Application.Commands;
+using BUTR.Site.NexusMods.Application.Dispatch;
+using BUTR.Site.NexusMods.Domain.Primitives;
 using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Models;
-using BUTR.Site.NexusMods.Server.Repositories;
 
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 using Quartz;
 
 using System;
-using System.Linq.Expressions;
-using System.Reflection;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace BUTR.Site.NexusMods.Server.Jobs;
 
 [DisallowConcurrentExecution]
-public sealed class AutocompleteProcessorProcessorJob : IJob
+internal sealed class AutocompleteProcessorProcessorJob(IServiceScopeFactory serviceScopeFactory) : IJob
 {
-    /*
-    private sealed record AutocompleteEntry(string Name, Func<IUnitOfRead, IQueryable<string>> Query);
-
-    private sealed record GroupingEntry
-    {
-        public required string Key { get; init; }
-        public required string[] Values { get; init; }
-    }
-    private sealed record AutocompleteGroupingEntry(string Name, Func<IUnitOfRead, IQueryable<GroupingEntry>> Query);
-
-    private static readonly AutocompleteEntry[] ToAutocomplete =
-    [
-        new(GenerateName<CrashReportEntity, GameVersion>(x => x.GameVersion), x => x.CrashReports.GetAllGameVersions().Select(y => y.Value)),
-        new(GenerateName<CrashReportToModuleMetadataEntity, ModuleId>(x => x.ModuleId), x => x.CrashReportModuleInfos.GetAllModuleIds().Select(y => y.Value)),
-        new(GenerateName<NexusModsArticleEntity, NexusModsUserName>(x => x.NexusModsUser.Name!.Name), x => x.NexusModsArticles.GetAllUserNames().Select(y => y.Value))
-    ];
-
-    private static readonly AutocompleteGroupingEntry[] ToAutocompleteGrouping =
-    [
-        new(GenerateName<CrashReportToModuleMetadataEntity, ModuleId>(x => x.ModuleId),
-            x => x.CrashReportModuleInfos.GroupBy(y => y.ModuleId).Select(y => new GroupingEntry { Key = y.Key, Values = y.Select(z => z.Version).Distinct().ToArray() })),
-    ];
-    */
-
-    public static string GenerateName<TEntity, TParameter>(Expression<Func<TEntity, TParameter>> property)
-    {
-        if (property is not LambdaExpression { Body: MemberExpression { Member: PropertyInfo propertyInfo } }) return string.Empty;
-        return $"{propertyInfo.DeclaringType!.Name}.{propertyInfo.Name}";
-    }
-
-    private readonly ILogger _logger;
-    private readonly IServiceScopeFactory _serviceScopeFactory;
-
-    public AutocompleteProcessorProcessorJob(ILogger<AutocompleteProcessorProcessorJob> logger, IServiceScopeFactory serviceScopeFactory)
-    {
-        _logger = logger;
-        _serviceScopeFactory = serviceScopeFactory;
-    }
-
     public async Task Execute(IJobExecutionContext context)
     {
         using var ctsTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, ctsTimeout.Token);
         var ct = cts.Token;
 
-        foreach (var tenant in TenantId.Values)
-        {
-            await using var scope = _serviceScopeFactory.CreateAsyncScope().WithTenant(tenant);
-            await HandleTenantAsync(scope, ct);
-        }
+        await using var scope = serviceScopeFactory.CreateAsyncScope().WithTenant(context.GetTenant());
+        var (updated, failures) = await HandleTenantAsync(scope, ct);
 
-        context.Result = "Updated Autocomplete Data";
-        context.SetIsSuccess(true);
+        context.Result = $"Updated {updated} autocomplete entries. Failed {failures.Count} updates."
+            + (failures.Count > 0 ? $"\n{string.Join('\n', failures)}" : string.Empty);
+        context.SetIsSuccess(failures.Count == 0);
     }
 
-    private async Task HandleTenantAsync(AsyncServiceScope scope, CancellationToken ct)
+    private static async Task<(int Updated, List<string> Failures)> HandleTenantAsync(AsyncServiceScope scope, CancellationToken ct)
     {
-        var unitOfWorkFactory = scope.ServiceProvider.GetRequiredService<IUnitOfWorkFactory>();
-        await using var unitOfWrite = unitOfWorkFactory.CreateUnitOfWrite();
+        var commandDispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
-        await unitOfWrite.NexusModsArticles.GenerateAutoCompleteForAuthorNameAsync(ct);
-        await unitOfWrite.CrashReports.GenerateAutoCompleteForGameVersionsAsync(ct);
-        await unitOfWrite.CrashReportModuleInfos.GenerateAutoCompleteForModuleIdsAsync(ct);
+        IAppCommand<int>[] commands =
+        [
+            new UpdateCrashReportGameVersionsCommand(),
+            new UpdateCrashReportModuleIdsCommand(),
+            new UpdateCrashReportModuleVersionsCommand(),
+            new UpdateCrashReportModuleIdVersionPairsCommand(),
+            new UpdateCrashReportExceptionTypesCommand(),
+            new UpdateLinkedModuleIdsModsCommand(),
+        ];
 
-        await unitOfWrite.SaveChangesAsync(ct);
+        // The updates are independent, so one failure does not skip the rest.
+        var updated = 0;
+        var failures = new List<string>();
+        foreach (var command in commands)
+        {
+            var result = await commandDispatcher.SendAsync(command, ct);
+            if (result.IsFailure)
+                failures.Add($"{command.GetType().Name}: {result.Error.Message}");
+            else
+                updated += result.Value;
+        }
+        return (updated, failures);
     }
 }

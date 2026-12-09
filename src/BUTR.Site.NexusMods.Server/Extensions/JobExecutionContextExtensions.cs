@@ -1,3 +1,4 @@
+using BUTR.Site.NexusMods.Domain.Results;
 using BUTR.Site.NexusMods.Server.Utils.Quartz;
 
 using Quartz;
@@ -7,47 +8,63 @@ using System.Globalization;
 
 namespace BUTR.Site.NexusMods.Server.Extensions;
 
-public static class JobExecutionContextExtensions
+internal static class JobExecutionContextExtensions
 {
-    public static IJobExecutionContext SetReturnCode(this IJobExecutionContext context, string value)
+    extension(IJobExecutionContext context)
     {
-        context.Put(JobDataMapKeys.ReturnCode, value);
-        return context;
-    }
+        public IJobExecutionContext SetReturnCode(string value)
+        {
+            context.Put(JobDataMapKeys.ReturnCode, value);
+            return context;
+        }
 
-    public static IJobExecutionContext SetReturnCode(this IJobExecutionContext context, int value)
-    {
-        context.Put(JobDataMapKeys.ReturnCode, value.ToString());
-        return context;
-    }
+        public IJobExecutionContext SetReturnCode(int value)
+        {
+            context.Put(JobDataMapKeys.ReturnCode, value.ToString());
+            return context;
+        }
 
-    public static IJobExecutionContext SetExecutionDetails(this IJobExecutionContext context, string execDetails)
-    {
-        context.Put(JobDataMapKeys.ExecutionDetails, execDetails);
-        return context;
-    }
+        public IJobExecutionContext SetExecutionDetails(string execDetails)
+        {
+            context.Put(JobDataMapKeys.ExecutionDetails, execDetails);
+            return context;
+        }
 
-    public static IJobExecutionContext SetIsSuccess(this IJobExecutionContext context, bool success)
-    {
-        context.Put(JobDataMapKeys.IsSuccess, success);
-        return context;
-    }
+        public IJobExecutionContext SetIsSuccess(bool success)
+        {
+            context.Put(JobDataMapKeys.IsSuccess, success);
+            return context;
+        }
 
-    public static string? GetReturnCode(this IJobExecutionContext context)
-    {
-        var val = context.Get(JobDataMapKeys.ReturnCode);
-        return val != null ? Convert.ToString(val, CultureInfo.InvariantCulture) : null;
-    }
+        /// <summary>
+        /// Marks the run as failed when <paramref name="result"/> is a failure. Returns true when the job should stop.
+        /// </summary>
+        public bool TrySetFailure<T>(Result<T> result, string operation)
+        {
+            if (result.IsSuccess)
+                return false;
 
-    public static string? GetExecutionDetails(this IJobExecutionContext context)
-    {
-        var val = context.Get(JobDataMapKeys.ExecutionDetails);
-        return val != null ? Convert.ToString(val, CultureInfo.InvariantCulture) : null;
-    }
+            context.Result = $"{operation} failed: {result.Error.Message}";
+            context.SetIsSuccess(false);
+            return true;
+        }
 
-    public static bool? GetIsSuccess(this IJobExecutionContext context)
-    {
-        var val = context.Get(JobDataMapKeys.IsSuccess);
-        return val == null ? null : Convert.ToBoolean(val);
+        public string? GetReturnCode()
+        {
+            var val = context.Get(JobDataMapKeys.ReturnCode);
+            return val != null ? Convert.ToString(val, CultureInfo.InvariantCulture) : null;
+        }
+
+        public string? GetExecutionDetails()
+        {
+            var val = context.Get(JobDataMapKeys.ExecutionDetails);
+            return val != null ? Convert.ToString(val, CultureInfo.InvariantCulture) : null;
+        }
+
+        public bool? GetIsSuccess()
+        {
+            var val = context.Get(JobDataMapKeys.IsSuccess);
+            return val == null ? null : Convert.ToBoolean(val);
+        }
     }
 }

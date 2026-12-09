@@ -1,182 +1,148 @@
-using Bannerlord.ModuleManager;
+using BUTR.Site.NexusMods.Application.CrashReport;
+using BUTR.Site.NexusMods.Application.CrashReport.Models;
+using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportDiagnostics;
+using BUTR.Site.NexusMods.Application.Dispatch;
+using BUTR.Site.NexusMods.Application.Shared.Services;
+using BUTR.Site.NexusMods.Domain.Exceptions;
+using BUTR.Site.NexusMods.Parsing.CrashReports;
+using BUTR.Site.NexusMods.Server.RateLimiting;
+using BUTR.Site.NexusMods.Server.Tenant;
+using BUTR.Site.NexusMods.Server.Utils.Routing;
 
-using BUTR.CrashReport.Models;
-using BUTR.CrashReport.Models.Analyzer;
-using BUTR.Site.NexusMods.Server.Contexts;
-using BUTR.Site.NexusMods.Server.Models;
-using BUTR.Site.NexusMods.Server.Models.Database;
-using BUTR.Site.NexusMods.Server.Repositories;
-using BUTR.Site.NexusMods.Server.Utils;
-using BUTR.Site.NexusMods.Server.Utils.BindingSources;
-
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
-using System.Collections.Generic;
+using System;
 using System.ComponentModel.DataAnnotations;
-using System.Linq;
-using System.Runtime.CompilerServices;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace BUTR.Site.NexusMods.Server.Controllers;
 
-[ApiController, Route("api/v1/[controller]"), TenantRequired]
-public sealed class CrashReportsAnalyzerController : ApiControllerBase
+[ApiController, Route("api/v1/[controller]/[action]"), AllowAnonymous, TenantRequired]
+[EnableRateLimiting(RateLimitPolicies.CrashReportDiagnostics), RequestSizeLimit(CrashReportLimits.MaxContentLength)]
+public sealed class CrashReportsAnalyzerController(IQueryDispatcher queryDispatcher) : ApiControllerBase
 {
-    public sealed record CrashReportDiagnosticsResult
+    private const string TooLarge = "The crash report is larger than 8 MiB.";
+
+    private static JsonSerializerOptions? _legacyJsonOptions;
+
+    [HttpPost]
+    [ProducesResponseType<CrashReportDiagnosticsModel>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<ActionResult<CrashReportDiagnosticsModel?>> Diagnostics(
+        [FromQuery, Required, BindRequired] byte version, CancellationToken ct)
     {
-        public required ICollection<GenericSuggestedFix> Suggestions { get; init; }
-        public required ICollection<ModuleSuggestedFix> ModuleSuggestions { get; init; }
-        public required ICollection<ModuleUpdate> ModuleUpdates { get; init; }
+        if (version == 0)
+            return BadRequest("The 'version' query parameter must be a crash report version.");
+
+        if (await ReadBodyAsync(ct) is not { } content)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, TooLarge);
+
+        var result = await queryDispatcher.QueryAsync(new GetCrashReportDiagnosticsQuery(version, content), ct);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
 
-
-    private readonly ILogger _logger;
-    private readonly IUnitOfWorkFactory _unitOfWorkFactory;
-
-    public CrashReportsAnalyzerController(ILogger<CrashReportsAnalyzerController> logger, IUnitOfWorkFactory unitOfWorkFactory)
+    // Request shape of released clients: the crash report JSON model as the body, without the 'version' query.
+    [HttpPost("~/api/v1/crash-reports-analyzer/diagnostics"), ApiExplorerSettings(IgnoreApi = true), QueryParameterAbsent("version")]
+    public async Task<IActionResult> DiagnosticsLegacy([FromServices] IOptions<JsonOptions> jsonOptions, CancellationToken ct)
     {
-        _logger = logger;
-        _unitOfWorkFactory = unitOfWorkFactory;
+        if (await ReadBodyAsync(ct) is not { } content)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, TooLarge);
+        if (!TryGetLegacyVersion(content.Span, out var version))
+            return BadRequest("The body must be a crash report JSON model with a 'version' of 13 or later.");
+
+        var result = await queryDispatcher.QueryAsync(new GetCrashReportDiagnosticsQuery(version, content), ct);
+        if (!result.IsSuccess)
+            return Failure(result.Error);
+
+        _legacyJsonOptions ??= CreateLegacyJsonOptions(jsonOptions.Value.JsonSerializerOptions);
+        return new JsonResult(result.Value, _legacyJsonOptions);
     }
 
-    [HttpPost("Diagnostics")]
-    public async Task<ActionResult<CrashReportDiagnosticsResult?>> GetDiagnosticsAsync([FromBody, Required] CrashReportModel crashReport, [BindTenant] TenantId tenant, [FromServices] ITenantContextAccessor tenantContextAccessor, CancellationToken ct)
+    // The parsing service being down or busy is a 503 problem with Retry-After; anything else is the report's fault.
+    private ObjectResult Failure(DomainException error)
     {
-        tenantContextAccessor.Current = tenant;
+        if (error is not ServiceUnavailableException)
+            return BadRequest(error.Message);
 
-        if (tenant == TenantId.Bannerlord)
+        var problemDetails = HttpContext.RequestServices.GetRequiredService<IExceptionToProblemDetails>().Convert(error);
+        return new ObjectResult(problemDetails) { StatusCode = problemDetails.Status };
+    }
+
+    // Null when the body is over the RequestSizeLimit. Kept as UTF-8, without a byte order mark and with invalid sequences
+    // replaced, as reading it as text did.
+    private async Task<ReadOnlyMemory<byte>?> ReadBodyAsync(CancellationToken ct)
+    {
+        try
         {
-            return Ok(new CrashReportDiagnosticsResult
+            using var buffer = new MemoryStream((int) (Request.ContentLength ?? 0));
+            await Request.Body.CopyToAsync(buffer, ct);
+            ReadOnlyMemory<byte> content = buffer.GetBuffer().AsMemory(0, (int) buffer.Length);
+            if (content.Span.StartsWith(Encoding.UTF8.Preamble))
+                content = content[Encoding.UTF8.Preamble.Length..];
+            return CrashReportContent.ToValidUtf8(content);
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return null;
+        }
+    }
+
+    // Released clients posted v13 or v14 models; the old server read every body with the v14 model.
+    internal static bool TryGetLegacyVersion(ReadOnlySpan<byte> content, out byte version)
+    {
+        version = 0;
+        try
+        {
+            var reader = new Utf8JsonReader(content, new JsonReaderOptions { MaxDepth = 1024 });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                return false;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
-                Suggestions = new List<GenericSuggestedFix>(),
-                ModuleSuggestions = await GetModuleSuggestionsAsync(crashReport, ct).ToListAsync(ct),
-                ModuleUpdates = await GetModuleUpdatesForBannerlordAsync(crashReport, ct).ToListAsync(ct),
-            });
-        }
+                var isVersion = string.Equals(reader.GetString(), "version", StringComparison.OrdinalIgnoreCase);
+                reader.Read();
+                if (!isVersion)
+                {
+                    reader.Skip();
+                    continue;
+                }
 
-        return Ok(new CrashReportDiagnosticsResult
-        {
-            Suggestions = new List<GenericSuggestedFix>(),
-            ModuleSuggestions = new List<ModuleSuggestedFix>(),
-            ModuleUpdates = new List<ModuleUpdate>(),
-        });
-    }
+                if (reader.TokenType != JsonTokenType.Number || !reader.TryGetByte(out var value) || value < 13)
+                    return false;
 
-    private async IAsyncEnumerable<ModuleSuggestedFix> GetModuleSuggestionsAsync(CrashReportModel crashReport, [EnumeratorCancellation] CancellationToken ct)
-    {
-        static bool GetABIException(ref ExceptionModel? exceptionModel, CancellationToken ct)
-        {
-            if (ct.IsCancellationRequested)
-                return false;
-
-            if (exceptionModel is null)
-                return false;
-
-            if (exceptionModel.Type == "System.TypeLoadException")
+                version = value == 13 ? (byte) 13 : (byte) 14;
                 return true;
+            }
 
-            if (exceptionModel.Type == "System.MissingFieldException")
-                return true;
-
-            if (exceptionModel.Type == "System.MissingMemberException")
-                return true;
-
-            if (exceptionModel.Type == "System.MissingMethodException")
-                return true;
-
-            exceptionModel = exceptionModel.InnerException;
-            return GetABIException(ref exceptionModel, ct);
-        }
-
-        await Task.Yield();
-
-        var exception = crashReport.Exception;
-        if (GetABIException(ref exception, ct) && exception?.SourceModuleId is { } moduleId)
-        {
-            yield return new ModuleSuggestedFix
-            {
-                ModuleId = moduleId,
-                Type = ModuleSuggestedFixType.Update,
-            };
-        }
-    }
-
-    private async IAsyncEnumerable<ModuleUpdate> GetModuleUpdatesForBannerlordAsync(CrashReportModel crashReport, [EnumeratorCancellation] CancellationToken ct)
-    {
-        await Task.Yield();
-
-        if (!ApplicationVersion.TryParse(crashReport.Metadata.GameVersion, out var gVersion)) yield break;
-
-        var currentModuleIdsWithoutAnyData = crashReport.Modules.Where(x => !x.IsOfficial && string.IsNullOrEmpty(x.Url) && x.UpdateInfo is null)
-            .Select(x => ModuleId.From(x.Id)).ToArray();
-        var currentMexusModsUpdateInfos = crashReport.Modules.Where(x => x is { IsOfficial: false, UpdateInfo.Provider: "NexusMods" })
-            .Select(x => NexusModsModId.TryParse(x.UpdateInfo!.Value, out var modId) ? modId : NexusModsModId.None)
-            .Where(x => x != NexusModsModId.None).ToArray();
-        var currentNexusModsIds = crashReport.Modules.Where(x => !x.IsOfficial && !string.IsNullOrEmpty(x.Url))
-            .Select(x => NexusModsModId.TryParseUrl(x.Url, out var modId) ? modId : NexusModsModId.None)
-            .Where(x => x != NexusModsModId.None)
-            .Except(currentMexusModsUpdateInfos).ToArray();
-
-        var currentModules = crashReport.Modules
-            .Where(x => !x.IsOfficial).Select(x => new { ModuleId = ModuleId.From(x.Id), Version = ModuleVersion.From(x.Version) }).ToArray();
-
-        await using var unitOfRead = _unitOfWorkFactory.CreateUnitOfRead();
-
-        // SMAPI uses different update providers - Chucklefish, NexusMods, GitHub
-        // We curectly will only use NexusMods
-        //var updateInfoEntries = _dbContextRead.NexusModsModToModuleInfoHistory.Where(x => moduleIds.Contains(x.ModuleId));
-        //var entries = _dbContextRead.NexusModsModToModuleInfoHistory.Where(x => moduleIds.Contains(x.ModuleId));
-        var historicEntriesBasedOnModuleId = await unitOfRead.NexusModsModToModuleInfoHistory.GetAllAsync(x => currentModuleIdsWithoutAnyData.Contains(x.ModuleId), null, ct);
-        var historicEntriesBasedOnNexusModsId = await unitOfRead.NexusModsModToModuleInfoHistory.GetAllAsync(x => currentNexusModsIds.Contains(x.NexusModsModId), null, ct);
-        var historicEntriesBasedOnUpdateInfo = await unitOfRead.NexusModsModToModuleInfoHistory.GetAllAsync(x => currentMexusModsUpdateInfos.Contains(x.NexusModsModId), null, ct);
-        var allHistoricEntries = historicEntriesBasedOnModuleId.Concat(historicEntriesBasedOnNexusModsId).Concat(historicEntriesBasedOnUpdateInfo);
-
-        var historicEntriesCompatibleWithGameVersion = allHistoricEntries.Select(x => new
-        {
-            ModuleId = x.ModuleId,
-            ModuleVersion = ApplicationVersion.TryParse(x.ModuleVersion.Value, out var v) ? v : ApplicationVersion.Empty,
-            ModuleInfo = ModuleInfoModel.Create(x.ModuleInfo),
-        }).Where(x => x.ModuleInfo.DependentModuleMetadatas.Any(y =>
-        {
-            // So how do we understand what game version the module requires?
-            // Generally, any mod will need at least the Native module to work.
-            // But there were mods like that Space Invader mod that will just require the engine - they still depend on Native.
-            //
-            // We also need to understand how versions work.
-            // Version = v1.0.0 means that at least v1.0.0 is required
-            // Version = v1.0.0-v1.2.0 means that at least v1.0.0 is required, but not higher than v1.2.0
-
-            if (y.Id != "Native") return false;
-            if (y.Version == ApplicationVersion.Empty && y.VersionRange == ApplicationVersionRange.Empty) return false;
-            return (y.Version != ApplicationVersion.Empty && y.Version <= gVersion) ||
-                   (y.VersionRange != ApplicationVersionRange.Empty && y.VersionRange.Min <= gVersion && y.VersionRange.Max > gVersion);
-        })).ToArray();
-        var latestModulesCompatibleWithGameVersions = historicEntriesCompatibleWithGameVersion
-            .GroupBy(x => x.ModuleId)
-            .Select(x => x.MaxBy(y => y.ModuleVersion, new ApplicationVersionComparer())!)
-            .ToArray();
-
-        var latestUpdates = latestModulesCompatibleWithGameVersions.Where(x =>
-        {
-            var tuple = currentModules.FirstOrDefault(y => y.ModuleId == x.ModuleId);
-            if (tuple is null)
-                return false;
-
-            if (ApplicationVersion.TryParse(tuple.Version.Value, out var mVersion))
-                return mVersion < x.ModuleVersion;
             return false;
-        }).ToArray();
-
-        foreach (var update in latestUpdates)
-        {
-            yield return new ModuleUpdate
-            {
-                ModuleId = update.ModuleId.Value,
-                ModuleVersion = update.ModuleVersion.ToString(),
-                IsModuleInvolved = crashReport.InvolvedModules.Any(y => y.ModuleOrLoaderPluginId == update.ModuleId)
-            };
         }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // Released clients received enum values in camelCase.
+    internal static JsonSerializerOptions CreateLegacyJsonOptions(JsonSerializerOptions source)
+    {
+        var options = new JsonSerializerOptions(source);
+        for (var i = options.Converters.Count - 1; i >= 0; i--)
+        {
+            if (options.Converters[i] is JsonStringEnumConverter)
+                options.Converters.RemoveAt(i);
+        }
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        return options;
     }
 }

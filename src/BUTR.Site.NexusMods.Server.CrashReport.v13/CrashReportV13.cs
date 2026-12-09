@@ -1,151 +1,159 @@
 using BUTR.CrashReport.Models;
-using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Models;
-using BUTR.Site.NexusMods.Server.Models.Database;
-using BUTR.Site.NexusMods.Server.Repositories;
-
-using Microsoft.Extensions.Logging;
+using BUTR.Site.NexusMods.Parsing.Contracts;
+using BUTR.Site.NexusMods.Parsing.CrashReports;
+using BUTR.Site.NexusMods.Server.CrashReport.v13.Extensions;
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using System.Threading;
 
 namespace BUTR.Site.NexusMods.Server.CrashReport.v13;
 
+/// <summary>
+/// Reads untrusted v13 JSON reports with this assembly's own copy of BUTR.CrashReport and returns plain data.
+/// Runs in the parsing service, or in the server when none is configured; it references no Domain type.
+/// </summary>
 public static class CrashReportV13
 {
-    private static ExceptionTypeId FromException(ExceptionModel exception)
-    {
-        var exc = exception;
-        while (exc.InnerException is not null)
-            exc = exc.InnerException;
+    // JSON reports cannot nest deeper than System.Text.Json's default MaxDepth (64) either.
+    public const int MaxExceptionChainLength = 64;
 
-        return ExceptionTypeId.From(exc.Type);
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        TypeInfoResolver = new RelaxRequiredResolver(SerializerContext.Default),
+    };
+
+    private static IEnumerable<ExceptionModel> FromException(ExceptionModel exception)
+    {
+        for (var current = exception; current != null; current = current.InnerException)
+        {
+            yield return current;
+        }
     }
 
-    private static string GetException(ExceptionModel? exception, bool inner = false) => exception is null ? string.Empty : $"""
+    private static int ExceptionChainLength(ExceptionModel? exception)
+    {
+        var length = 0;
+        for (var current = exception; current is not null && length <= MaxExceptionChainLength; current = current.InnerException)
+            length++;
+        return length;
+    }
 
-{(inner ? "Inner " : string.Empty)}Exception information
-Type: {exception.Type}
-Message: {exception.Message}
+    private static string GetException(ExceptionModel? exception)
+    {
+        var text = new TextParts();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            text.Append($"""
+
+{(current == exception ? string.Empty : "Inner ")}Exception information
+Type: {current.Type}
+Message: {current.Message}
 CallStack:
-{exception.CallStack}
+{current.CallStack}
 
-{GetException(exception.InnerException, true)}
-""";
 
-    public static bool TryFromJson(
-        ILogger logger,
-        IUnitOfWrite unitOfWrite,
-        JsonSerializerOptions jsonSerializerOptions,
-        TenantId tenant,
-        CrashReportFileId fileId,
-        CrashReportUrl url,
-        DateTime date,
-        byte version,
-        string content,
-        [NotNullWhen(true)] out CrashReportEntity? crashReportEntity,
-        [NotNullWhen(true)] out CrashReportToMetadataEntity? crashReportToMetadataEntity,
-        [NotNullWhen(true)] out IList<CrashReportToModuleMetadataEntity>? crashReportToModuleMetadataEntities)
+""");
+        }
+        return text.ToString();
+    }
+
+    private static readonly JsonTypeInfo<StoredReport> ReportType = (JsonTypeInfo<StoredReport>) JsonOptions.GetTypeInfo(typeof(StoredReport));
+
+    /// <summary>Parses an untrusted v13 JSON report into plain data; whatever goes wrong is the report's failure.</summary>
+    public static CrashReportParseResponse ParseJson(byte version, ReadOnlyMemory<byte> utf8, CancellationToken ct)
     {
         if (version != 13)
-        {
-            crashReportEntity = null!;
-            crashReportToMetadataEntity = null!;
-            crashReportToModuleMetadataEntities = null!;
-            return false;
-        }
+            return CrashReportParseResponse.Failed($"Version {version} is not a v13 report.");
 
-        CrashReportModel? report;
+        StoredReport? report;
         try
         {
-            report = JsonSerializer.Deserialize<CrashReportModel>(content, jsonSerializerOptions);
+            ct.ThrowIfCancellationRequested();
+            report = JsonSerializer.Deserialize(utf8.Span, ReportType);
         }
-        catch (Exception e)
+        catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            logger.LogError(e, "Failed to parse JSON crash report. FileId: {FileId}, Url: {Url}", fileId, url);
-            report = null;
+            return CrashReportParseResponse.Failed(ParseErrors.From(e));
         }
 
-        if (report is null)
-        {
-            crashReportEntity = null!;
-            crashReportToMetadataEntity = null!;
-            crashReportToModuleMetadataEntities = null!;
-            return false;
-        }
-
-        return TryFromModel(unitOfWrite, tenant, fileId, url, date, report, out crashReportEntity, out crashReportToMetadataEntity, out crashReportToModuleMetadataEntities);
+        return report is null
+            ? CrashReportParseResponse.Failed("The report is JSON null.")
+            : FromModel(report, ct);
     }
 
-    public static bool TryFromModel(
-        IUnitOfWrite unitOfWrite,
-        TenantId tenant,
-        CrashReportFileId fileId,
-        CrashReportUrl url,
-        DateTime date,
-        CrashReportModel report,
-        [NotNullWhen(true)] out CrashReportEntity? crashReportEntity,
-        [NotNullWhen(true)] out CrashReportToMetadataEntity? crashReportToMetadataEntity,
-        [NotNullWhen(true)] out IList<CrashReportToModuleMetadataEntity>? crashReportToModuleMetadataEntities)
+    private static CrashReportParseResponse FromModel(StoredReport report, CancellationToken ct)
     {
-        var butrLoaderVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "BUTRLoaderVersion")?.Value;
-        var blseVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "BLSEVersion")?.Value;
-        var launcherExVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "LauncherExVersion")?.Value;
+        if (ExceptionChainLength(report.Exception) > MaxExceptionChainLength)
+            return CrashReportParseResponse.Failed($"The report has more than {MaxExceptionChainLength} chained exceptions.");
 
-        var crashReportId = CrashReportId.From(report.Id);
-        crashReportEntity = new CrashReportEntity
+        try
         {
-            TenantId = tenant,
-            CrashReportId = crashReportId,
-            Url = url,
-            Version = CrashReportVersion.From(report.Version),
-            GameVersion = GameVersion.From(report.Metadata.GameVersion),
-            ExceptionTypeId = FromException(report.Exception),
-            ExceptionType = unitOfWrite.UpsertEntityFactory.GetOrCreateExceptionType(FromException(report.Exception)),
-            Exception = GetException(report.Exception),
-            CreatedAt = fileId.Value.Length == 8 ? DateTimeOffset.UnixEpoch.ToUniversalTime() : date.ToUniversalTime(),
-        };
-        crashReportToMetadataEntity = new CrashReportToMetadataEntity
-        {
-            TenantId = tenant,
-            CrashReportId = crashReportId,
-            LauncherType = string.IsNullOrEmpty(report.Metadata.LauncherType) ? null : report.Metadata.LauncherType,
-            LauncherVersion = string.IsNullOrEmpty(report.Metadata.LauncherVersion) ? null : report.Metadata.LauncherVersion,
-            Runtime = string.IsNullOrEmpty(report.Metadata.Runtime) ? null : report.Metadata.Runtime,
-            BUTRLoaderVersion = butrLoaderVersion,
-            BLSEVersion = blseVersion,
-            LauncherExVersion = launcherExVersion,
-            OperatingSystemType = null,
-            OperatingSystemVersion = null,
-        };
-        crashReportToModuleMetadataEntities = report.Modules.DistinctBy(x => new { x.Id }).Select(x =>
-        {
-            var nexusModsModId = NexusModsModId.DefaultValue;
-            nexusModsModId = NexusModsModId.TryParseUrl(x.Url, out var nexusModsModIdVal) ? nexusModsModIdVal : nexusModsModId;
+            var butrLoaderVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "BUTRLoaderVersion")?.Value;
+            var blseVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "BLSEVersion")?.Value;
+            var launcherExVersion = report.Metadata.AdditionalMetadata.FirstOrDefault(x => x.Key == "LauncherExVersion")?.Value;
 
-            var steamWorkshopModId = SteamWorkshopModId.DefaultValue;
-            steamWorkshopModId = SteamWorkshopModId.TryParseUrl(x.Url, out var steamWorkshopModIdVal) ? steamWorkshopModIdVal : steamWorkshopModId;
-            steamWorkshopModId = x.AdditionalMetadata.FirstOrDefault(x => x.Key == "SteamWorkshopModId") is { Value: { } steamWorkshopModIdStr } ? SteamWorkshopModId.From(steamWorkshopModIdStr) : steamWorkshopModId;
-            
-            return new CrashReportToModuleMetadataEntity
+            return CrashReportParseResponse.Parsed(new ParsedCrashReportModel
             {
-                TenantId = tenant,
-                CrashReportId = crashReportId,
-                ModuleId = ModuleId.From(x.Id),
-                Module = unitOfWrite.UpsertEntityFactory.GetOrCreateModule(ModuleId.From(x.Id)),
-                Version = ModuleVersion.From(x.Version),
-                NexusModsModId = nexusModsModId != NexusModsModId.DefaultValue ? nexusModsModId : null,
-                NexusModsMod = nexusModsModId != NexusModsModId.DefaultValue ? unitOfWrite.UpsertEntityFactory.GetOrCreateNexusModsMod(nexusModsModId) : null,
-                SteamWorkshopModId = steamWorkshopModId != SteamWorkshopModId.DefaultValue ? steamWorkshopModId : null,
-                SteamWorkshopMod = steamWorkshopModId != SteamWorkshopModId.DefaultValue ? unitOfWrite.UpsertEntityFactory.GetOrCreateSteamWorkshopMod(steamWorkshopModId) : null,
-                InvolvedPosition = (byte) (report.InvolvedModules.IndexOf(y => y.ModuleOrLoaderPluginId == x.Id) + 1),
-                IsInvolved = report.InvolvedModules.Any(y => y.ModuleOrLoaderPluginId == x.Id),
-            };
-        }).ToArray();
-
-        return true;
+                Id = report.Id,
+                Version = report.Version,
+                Exceptions = FromException(report.Exception).Select(x => new ParsedCrashReportExceptionModel
+                {
+                    Type = x.Type,
+                    SourceModuleId = x.SourceModuleId,
+                }).ToArray(),
+                ExceptionText = GetException(report.Exception),
+                Metadata = new ParsedCrashReportMetadataModel
+                {
+                    GameName = report.Metadata.GameName,
+                    GameVersion = report.Metadata.GameVersion,
+                    LoaderPluginProviderName = report.Metadata.LoaderPluginProviderName,
+                    LoaderPluginProviderVersion = report.Metadata.LoaderPluginProviderVersion,
+                    LauncherType = report.Metadata.LauncherType,
+                    LauncherVersion = report.Metadata.LauncherVersion,
+                    Runtime = report.Metadata.Runtime,
+                    OperatingSystemType = null,
+                    OperatingSystemVersion = null,
+                    ButrLoaderVersion = butrLoaderVersion,
+                    BlseVersion = blseVersion,
+                    LauncherExVersion = launcherExVersion,
+                },
+                Modules = report.Modules.DistinctBy(x => new { x.Id }).Select(x =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var involvedIndex = report.InvolvedModules.IndexOf(y => y.ModuleOrLoaderPluginId == x.Id);
+                    return new ParsedCrashReportModuleModel
+                    {
+                        Id = x.Id,
+                        Name = x.Name,
+                        Version = x.Version,
+                        Url = x.Url,
+                        IsOfficial = x.IsOfficial,
+                        IsSingleplayer = x.IsSingleplayer,
+                        IsMultiplayer = x.IsMultiplayer,
+                        UpdateInfo = x.UpdateInfo is null ? null : new ParsedCrashReportUpdateInfoModel
+                        {
+                            Provider = x.UpdateInfo.Provider,
+                            Value = x.UpdateInfo.Value,
+                        },
+                        AdditionalMetadata = x.AdditionalMetadata.Where(y => y.Value != null!).Select(y => new ParsedCrashReportMetadataEntryModel
+                        {
+                            Key = y.Key,
+                            Value = y.Value,
+                        }).ToArray(),
+                        InvolvedIndex = involvedIndex == -1 ? null : involvedIndex,
+                        ManifestUtf8 = JsonSerializer.SerializeToUtf8Bytes(x, SerializerContext.Default.ModuleModel),
+                    };
+                }).ToArray(),
+            });
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            return CrashReportParseResponse.Failed(ParseErrors.From(e));
+        }
     }
 }

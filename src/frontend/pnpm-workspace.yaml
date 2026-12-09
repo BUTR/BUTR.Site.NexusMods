@@ -1,0 +1,4 @@
+allowBuilds:
+  '@scarf/scarf': false
+  esbuild: true
+  vue-demi: false

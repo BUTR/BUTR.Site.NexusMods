@@ -1,0 +1,49 @@
+name: Code Format Check
+
+# Scheduled runs only start from the default branch (master, v2), so v3 checks on push.
+on:
+  push:
+    branches:
+      - v3
+    paths:
+      - '.github/workflows/dotnet-format.yml'
+      - '.editorconfig'
+      - 'src/**'
+      - '!src/frontend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dotnet-format
+  cancel-in-progress: true
+
+jobs:
+  dotnet-format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Run dotnet format
+        run: dotnet format src/BUTR.Site.NexusMods.sln
+
+      # Its own branch: v2's format PRs use code-formatting/fix-codeformatting.
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          commit-message: Automated dotnet-format update
+          title: Automated PR to fix formatting errors
+          body: Automated PR to fix formatting errors
+          branch: code-formatting/v3
+          labels: code-formatting
+          assignees: aragas, artifixer
+          reviewers: aragas, artifixer
+          delete-branch: true

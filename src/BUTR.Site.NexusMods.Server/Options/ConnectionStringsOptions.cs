@@ -2,11 +2,12 @@ using FluentValidation;
 
 namespace BUTR.Site.NexusMods.Server.Options;
 
-public sealed class ConnectionStringsOptionsValidator : AbstractValidator<ConnectionStringsOptions>
+internal sealed class ConnectionStringsOptionsValidator : AbstractValidator<ConnectionStringsOptions>
 {
     public ConnectionStringsOptionsValidator()
     {
-        RuleFor(x => x.Main).NotEmpty();
+        RuleFor(static x => x.Main).NotEmpty();
+        RuleFor(static x => x.Replica).NotEmpty();
     }
 }
 

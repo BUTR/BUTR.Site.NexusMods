@@ -1,6 +1,8 @@
+using BUTR.Site.NexusMods.Application.Discord.Commands.SetDiscordGlobalMetadata;
+using BUTR.Site.NexusMods.Application.Dispatch;
 using BUTR.Site.NexusMods.DependencyInjection;
-using BUTR.Site.NexusMods.Server.Services;
-using BUTR.Site.NexusMods.Shared.Helpers;
+using BUTR.Site.NexusMods.Domain.Primitives;
+using BUTR.Site.NexusMods.Server.Extensions;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,7 +14,7 @@ using System.Threading.Tasks;
 namespace BUTR.Site.NexusMods.Server.BackgroundServices;
 
 [HostedService]
-public sealed class DiscordLinkedRolesService : BackgroundService
+internal sealed class DiscordLinkedRolesService : BackgroundService
 {
     private readonly ILogger _logger;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -25,17 +27,11 @@ public sealed class DiscordLinkedRolesService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var client = scope.ServiceProvider.GetRequiredService<IDiscordClient>();
+        await using var scope = _scopeFactory.CreateAsyncScope().WithTenant(TenantId.None);
+        var commandDispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
-        var result = await client.SetGlobalMetadataAsync(new DiscordGlobalMetadata[]
-        {
-            new(DiscordConstants.BUTRModAuthor, "BUTR Mod Author", "Linked with the BUTR Site", DiscordGlobalMetadataType.BOOLEAN_EQUAL),
-            new(DiscordConstants.BUTRModerator, "BUTR Moderator", "Moderator of BUTR Site", DiscordGlobalMetadataType.BOOLEAN_EQUAL),
-            new(DiscordConstants.BUTRAdministrator, "BUTR Administrator", "Administrator of BUTR Site", DiscordGlobalMetadataType.BOOLEAN_EQUAL),
-            new(DiscordConstants.BUTRLinkedMods, "Linked Mods", "Minimal amount of linked mods required", DiscordGlobalMetadataType.INTEGER_GREATER_THAN_OR_EQUAL),
-        }, CancellationToken.None);
-        if (!result)
+        var result = await commandDispatcher.SendAsync(new SetDiscordGlobalMetadataCommand(), stoppingToken);
+        if (result.IsFailure)
             _logger.LogError("Failed to update Discord's global role-connection metadata!");
     }
 }

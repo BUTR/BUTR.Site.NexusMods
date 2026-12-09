@@ -1,97 +1,50 @@
-using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Services;
+using BUTR.Site.NexusMods.Application.AppUser.Models;
+using BUTR.Site.NexusMods.Application.Dispatch;
+using BUTR.Site.NexusMods.Application.GitHub.Commands.AddGitHubToUser;
+using BUTR.Site.NexusMods.Application.GitHub.Commands.RemoveGitHubFromUser;
+using BUTR.Site.NexusMods.Application.GitHub.Models;
+using BUTR.Site.NexusMods.Application.GitHub.Queries.GetGitHubOAuthUrl;
+using BUTR.Site.NexusMods.Application.GitHub.Queries.GetGitHubUserInfo;
+using BUTR.Site.NexusMods.Server.ApiResults;
+using BUTR.Site.NexusMods.Server.Authentication;
+using BUTR.Site.NexusMods.Server.Tenant;
 using BUTR.Site.NexusMods.Server.Utils;
-using BUTR.Site.NexusMods.Server.Utils.Http.ApiResults;
 
 using Microsoft.AspNetCore.Mvc;
 
-using System;
-using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace BUTR.Site.NexusMods.Server.Controllers;
 
-[ApiController, Route("api/v1/[controller]"), ButrNexusModsAuthorization, TenantNotRequired]
-public sealed class GitHubController : ApiControllerBase
+[ApiController, Route("api/v1/[controller]"), AppAuthorization, TenantNone]
+public sealed class GitHubController(ICommandDispatcher commandDispatcher, IQueryDispatcher queryDispatcher) : ApiControllerBase
 {
-    public sealed record GitHubOAuthUrlModel(string Url, Guid State);
-
-    private readonly IGitHubClient _gitHubClient;
-    private readonly IGitHubAPIClient _gitHubApiClient;
-    private readonly IGitHubStorage _gitHubStorage;
-
-    public GitHubController(IGitHubClient gitHubClient, IGitHubAPIClient gitHubApiClient, IGitHubStorage gitHubStorage)
+    [HttpPost, AppBearerOnlyAuthorization]
+    public async Task<ApiResult<LinkIntegrationResultModel?>> AddLinkAsync(
+        [FromBody] AddGitHubLinkCommand command, CancellationToken ct)
     {
-        _gitHubClient = gitHubClient;
-        _gitHubApiClient = gitHubApiClient;
-        _gitHubStorage = gitHubStorage;
+        return ApiOk(await commandDispatcher.SendAsync(command, ct));
     }
 
-    [HttpPost]
-    public async Task<ApiResult<string?>> AddLinkAsync([FromQuery, Required] string code, CancellationToken ct)
+    [HttpDelete, AppBearerOnlyAuthorization]
+    public async Task<ApiResult> RemoveLinkAsync(
+        CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = await _gitHubClient.CreateTokensAsync(code, ct);
-        if (tokens is null)
-            return ApiBadRequest("Failed to link!");
-
-        var userInfo = await _gitHubApiClient.GetUserInfoAsync(tokens, ct);
-
-        if (userInfo is null || !await _gitHubStorage.UpsertAsync(userId, userInfo.Id.ToString(), tokens))
-            return ApiBadRequest("Failed to link!");
-
-        return ApiResult("Linked successful!");
+        return ApiOk(await commandDispatcher.SendAsync(new RemoveGitHubFromUserCommand(), ct));
     }
 
-    [HttpDelete]
-    public async Task<ApiResult<string?>> RemoveLinkAsync(CancellationToken ct)
+    [HttpGet("[action]"), AppBearerOnlyAuthorization]
+    public async Task<ApiResult<GitHubOAuthUrlModel?>> OAuthUrl(
+        CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = HttpContext.GetDiscordTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Unlinked successful!");
-
-        //var refreshed = await _gitHubClient.GetOrRefreshTokensAsync(tokens.Data, ct);
-        //if (refreshed is null)
-        //    return ApiBadRequest("Failed to unlink!");
-
-        //if (tokens.Data.AccessToken != refreshed.AccessToken)
-        //    await _discordStorage.UpsertAsync(userId, tokens.ExternalId, refreshed);
-
-        if (!await _gitHubStorage.RemoveAsync(userId, tokens.ExternalId))
-            return ApiBadRequest("Failed to unlink!");
-
-        return ApiResult("Unlinked successful!");
+        return ApiOk(await queryDispatcher.QueryAsync(new GetGitHubOAuthUrlQuery(), ct));
     }
 
-    [HttpGet("OAuthUrl")]
-    public ApiResult<GitHubOAuthUrlModel?> GetOAuthUrl()
+    [HttpGet("[action]")]
+    public async Task<ApiResult<GitHubUserInfoModel?>> UserInfo(
+        CancellationToken ct)
     {
-        var (url, state) = _gitHubClient.GetOAuthUrl();
-        return ApiResult(new GitHubOAuthUrlModel(url, state));
-    }
-
-    [HttpGet("UserInfo")]
-    public async Task<ApiResult<GitHubUserInfo?>> GetUserInfoAsync(CancellationToken ct)
-    {
-        var tokens = HttpContext.GetGitHubTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Failed to get the token!");
-
-        //var refreshed = await _gitHubClient.GetOrRefreshTokensAsync(tokens.Data, ct);
-        //if (refreshed is null)
-        //    return ApiResult<DiscordUserInfo?>(null);
-
-        //if (tokens.Data.AccessToken != refreshed.AccessToken)
-        //    await _discordStorage.UpsertAsync(userId, tokens.ExternalId, refreshed);
-
-        //var result = await _gitHubApiClient.GetUserInfoAsync(refreshed, ct);
-        var result = await _gitHubApiClient.GetUserInfoAsync(tokens.Data, ct);
-        return ApiResult(result);
+        return ApiOk(await queryDispatcher.QueryAsync(new GetGitHubUserInfoQuery(), ct));
     }
 }

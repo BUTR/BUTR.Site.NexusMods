@@ -1,0 +1,172 @@
+/*
+ * Semantic badge tints: one --b-<key>-bg / --b-<key>-fg pair per family, consumed through
+ * badgeTokens.ts. Light values are the defaults; `.butr-dark` keeps each hue on a dark
+ * surface with a brighter foreground. Hues are drawn from a small warm set (gold, slate,
+ * terracotta, ochre, sage, plum, teal, neutral) so badges sit inside the parchment ramp.
+ */
+:root {
+  /* Crash statuses */
+  --b-new-bg: #f3edd9;
+  --b-new-fg: #7d6a2e;
+  --b-looking-bg: #e5eaef;
+  --b-looking-fg: #3d5873;
+  --b-notfault-bg: #ebe9e3;
+  --b-notfault-fg: #55595f;
+  --b-known-bg: #f5e5dc;
+  --b-known-fg: #94462c;
+  --b-duplicate-bg: #ebe9e3;
+  --b-duplicate-fg: #6a6e74;
+  --b-cannotrepro-bg: #f5ebd5;
+  --b-cannotrepro-fg: #85571a;
+  --b-fixed-bg: #e4eee6;
+  --b-fixed-fg: #2f6b4a;
+
+  /* Providers / identities */
+  --b-site-bg: #ebe9e3;
+  --b-site-fg: #55595f;
+  --b-nexusmods-bg: #f5e3cb;
+  --b-nexusmods-fg: #9a5a18;
+  --b-steam-bg: #e5eaef;
+  --b-steam-fg: #2f4a63;
+  --b-github-bg: #e8e7ea;
+  --b-github-fg: #45434d;
+  --b-discord-bg: #e6e8f3;
+  --b-discord-fg: #4a5296;
+  --b-gog-bg: #efe6ee;
+  --b-gog-fg: #74446e;
+
+  /* Link types */
+  --b-byowner-bg: #e4eee6;
+  --b-byowner-fg: #2f6b4a;
+  --b-byapi-bg: #e5eaef;
+  --b-byapi-fg: #3d5873;
+  --b-bystaff-bg: #f3edd9;
+  --b-bystaff-fg: #7d6a2e;
+  --b-bysystem-bg: #ebe9e3;
+  --b-bysystem-fg: #55595f;
+
+  /* Module-id provenance */
+  --b-auto-bg: #e4eee6;
+  --b-auto-fg: #2f6b4a;
+  --b-manual-bg: #f3edd9;
+  --b-manual-fg: #7d6a2e;
+  --b-pending-bg: #f5ebd5;
+  --b-pending-fg: #85571a;
+
+  /* Destructive accent (Administrator role badge) */
+  --b-delete-bg: #f7e4e0;
+  --b-delete-fg: #a8432c;
+
+  /* Filter-chip families */
+  --b-fmodule-bg: #f4f1e4;
+  --b-fmodule-fg: #7d6a2e;
+  --b-fmodule-bd: #e2d9b8;
+  --b-fgame-bg: #edf0f3;
+  --b-fgame-fg: #3d5873;
+  --b-fgame-bd: #cfd9e3;
+  --b-fmv-bg: #f3ecf2;
+  --b-fmv-fg: #74446e;
+  --b-fmv-bd: #e0cfdd;
+  --b-fdate-bg: #e8f0eb;
+  --b-fdate-fg: #2f6b4a;
+  --b-fdate-bd: #c8ddd0;
+  --b-ffp-bg: #f7f0e0;
+  --b-ffp-fg: #7a6420;
+  --b-ffp-bd: #e6d7ae;
+  --b-fmod-bg: #e6f0f0;
+  --b-fmod-fg: #2b6870;
+  --b-fmod-bd: #c6dddf;
+  --b-fexc-bg: #f8ebe6;
+  --b-fexc-fg: #94462c;
+  --b-fexc-bd: #ebd0c5;
+
+  /* Job / result states reuse status hues */
+  --b-running-bg: #e4eee6;
+  --b-running-fg: #2f6b4a;
+  --b-idle-bg: #ebe9e3;
+  --b-idle-fg: #55595f;
+  --b-paused-bg: #f5ebd5;
+  --b-paused-fg: #85571a;
+  --b-failed-bg: #f7e4e0;
+  --b-failed-fg: #a8432c;
+}
+
+.butr-dark {
+  --b-new-bg: #3a341f;
+  --b-new-fg: #d9c98d;
+  --b-looking-bg: #232c36;
+  --b-looking-fg: #9db3cb;
+  --b-notfault-bg: #2e3035;
+  --b-notfault-fg: #a7adb5;
+  --b-known-bg: #3a2419;
+  --b-known-fg: #e0a184;
+  --b-duplicate-bg: #2e3035;
+  --b-duplicate-fg: #9298a1;
+  --b-cannotrepro-bg: #3a2f17;
+  --b-cannotrepro-fg: #d9b06a;
+  --b-fixed-bg: #1c2e24;
+  --b-fixed-fg: #8cc4a2;
+
+  --b-site-bg: #2e3035;
+  --b-site-fg: #a7adb5;
+  --b-nexusmods-bg: #3d2f1a;
+  --b-nexusmods-fg: #e0a062;
+  --b-steam-bg: #232c36;
+  --b-steam-fg: #9db3cb;
+  --b-github-bg: #2e2d33;
+  --b-github-fg: #b4b0bf;
+  --b-discord-bg: #262a40;
+  --b-discord-fg: #a3aae0;
+  --b-gog-bg: #33232f;
+  --b-gog-fg: #cfa3c6;
+
+  --b-byowner-bg: #1c2e24;
+  --b-byowner-fg: #8cc4a2;
+  --b-byapi-bg: #232c36;
+  --b-byapi-fg: #9db3cb;
+  --b-bystaff-bg: #3a341f;
+  --b-bystaff-fg: #d9c98d;
+  --b-bysystem-bg: #2e3035;
+  --b-bysystem-fg: #a7adb5;
+
+  --b-auto-bg: #1c2e24;
+  --b-auto-fg: #8cc4a2;
+  --b-manual-bg: #3a341f;
+  --b-manual-fg: #d9c98d;
+  --b-pending-bg: #3a2f17;
+  --b-pending-fg: #d9b06a;
+
+  --b-delete-bg: #3d211b;
+  --b-delete-fg: #e08573;
+
+  --b-fmodule-bg: #34301d;
+  --b-fmodule-fg: #d9c98d;
+  --b-fmodule-bd: #55502f;
+  --b-fgame-bg: #232c36;
+  --b-fgame-fg: #9db3cb;
+  --b-fgame-bd: #3a4a5a;
+  --b-fmv-bg: #33232f;
+  --b-fmv-fg: #cfa3c6;
+  --b-fmv-bd: #553b4f;
+  --b-fdate-bg: #1c2e24;
+  --b-fdate-fg: #8cc4a2;
+  --b-fdate-bd: #2f5c44;
+  --b-ffp-bg: #33301f;
+  --b-ffp-fg: #d3bd7a;
+  --b-ffp-bd: #56492a;
+  --b-fmod-bg: #1a3034;
+  --b-fmod-fg: #86c2c9;
+  --b-fmod-bd: #2d5258;
+  --b-fexc-bg: #3a2419;
+  --b-fexc-fg: #e0a184;
+  --b-fexc-bd: #5c3a2b;
+
+  --b-running-bg: #1c2e24;
+  --b-running-fg: #8cc4a2;
+  --b-idle-bg: #2e3035;
+  --b-idle-fg: #a7adb5;
+  --b-paused-bg: #3a2f17;
+  --b-paused-fg: #d9b06a;
+  --b-failed-bg: #3d211b;
+  --b-failed-fg: #e08573;
+}

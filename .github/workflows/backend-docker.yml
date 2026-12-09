@@ -3,66 +3,126 @@ name: Publish Backend Docker Image
 on:
   push:
     branches:
-      - master
+      - v3
     paths:
       - '.github/workflows/backend-docker.yml'
-      - 'src/**'
-      - '!src/BUTR.Site.NexusMods.Client/**'
+      - '.dockerignore'
+      - 'GitVersion.yml'
       - 'build/**'
+      - 'src/**'
+      - '!src/frontend/**'
+      - '!src/BUTR.Site.NexusMods.Server.Tests/**'
+      - '!src/BUTR.Site.NexusMods.WasmTools/**'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   build-and-publish-docker:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@v3
+    # The image build has no .git, so the version is computed here and passed in as a build argument.
+    - name: Install GitVersion
+      uses: gittools/actions/gitversion/setup@v4
       with:
-        platforms: all
+        versionSpec: '6.8.x'
+
+    - name: Determine Version
+      id: gitversion
+      uses: gittools/actions/gitversion/execute@v4
 
     - name: Set up Docker Buildx
       id: buildx
-      uses: docker/setup-buildx-action@v3
-
-    - name: Cache Docker layers
-      uses: actions/cache@v4
-      with:
-        path: /tmp/.buildx-cache
-        key: ${{ runner.os }}-buildx-${{ github.sha }}
-        restore-keys: |
-          ${{ runner.os }}-buildx-
+      uses: docker/setup-buildx-action@v4
 
     - name: Login to Registry
-      uses: docker/login-action@v3
+      uses: docker/login-action@v4
       with:
         registry: ghcr.io
         username: BUTR
         password: ${{ secrets.TOKEN_GPR }}
 
+    - name: Docker Metadata
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ghcr.io/butr/sitenexusmods3
+        tags: |
+          type=raw,value=latest
+          type=sha,format=long
+        labels: |
+          org.opencontainers.image.title=BUTR.Site.NexusMods.Server
+          org.opencontainers.image.description=Backend API of the BUTR Nexus Mods site
+          org.opencontainers.image.version=${{ steps.gitversion.outputs.semVer }}
+
+    # No RUN step executes on the target platform, so arm64 needs no QEMU.
+    # Each image has its own cache scope; a shared one would be overwritten by the other build.
     - name: Build and Push
       id: docker_build
-      uses: docker/build-push-action@v6
+      uses: docker/build-push-action@v7
       with:
         builder: ${{ steps.buildx.outputs.name }}
         context: ./
         file: ./src/BUTR.Site.NexusMods.Server/Dockerfile
         platforms: linux/amd64,linux/arm64
         push: true
-        tags: ghcr.io/butr/sitenexusmods2:latest
-        cache-from: type=local,src=/tmp/.buildx-cache
-        cache-to: type=local,dest=/tmp/.buildx-cache
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        build-args: |
+          VERSION=${{ steps.gitversion.outputs.semVer }}
+          REVISION=${{ github.sha }}
+        provenance: mode=max
+        sbom: true
+        cache-from: type=gha,scope=server
+        cache-to: type=gha,scope=server,mode=max
 
     - name: Image digest
       run: echo ${{ steps.docker_build.outputs.digest }}
 
-    - name: Trigger deploy-self-hosted.yml
-      uses: peter-evans/repository-dispatch@v3
+    - name: Docker Metadata (parsing service)
+      id: meta_parsing
+      uses: docker/metadata-action@v6
       with:
-        token: ${{ secrets.TOKEN_GPR }}
-        repository: BUTR/BUTR.Site.NexusMods 
-        event-type: deploy-docker-image
+        images: ghcr.io/butr/sitenexusmods3-parsing
+        tags: |
+          type=raw,value=latest
+          type=sha,format=long
+        labels: |
+          org.opencontainers.image.title=BUTR.Site.NexusMods.Parsing.Service
+          org.opencontainers.image.description=Downloads and parses untrusted mod files and crash reports for the BUTR Nexus Mods site backend
+          org.opencontainers.image.version=${{ steps.gitversion.outputs.semVer }}
+
+    - name: Build and Push (parsing service)
+      id: docker_build_parsing
+      uses: docker/build-push-action@v7
+      with:
+        builder: ${{ steps.buildx.outputs.name }}
+        context: ./
+        file: ./src/BUTR.Site.NexusMods.Parsing.Service/Dockerfile
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.meta_parsing.outputs.tags }}
+        labels: ${{ steps.meta_parsing.outputs.labels }}
+        build-args: |
+          VERSION=${{ steps.gitversion.outputs.semVer }}
+          REVISION=${{ github.sha }}
+        provenance: mode=max
+        sbom: true
+        cache-from: type=gha,scope=parsing
+        cache-to: type=gha,scope=parsing,mode=max
+
+    - name: Image digest (parsing service)
+      run: echo ${{ steps.docker_build_parsing.outputs.digest }}
+
+  # Called directly: a repository_dispatch would run master's (v2) deploy workflow instead.
+  deploy:
+    needs: build-and-publish-docker
+    uses: ./.github/workflows/deploy-self-hosted.yml
+    secrets: inherit

@@ -1,0 +1,103 @@
+<html>
+<head><title>Bannerlord Crash Report</title></head>
+<body>
+<report id='3e5f7a9b-1c2d-4e6f-8a0b-1c2d3e4f5a6b' version='12'>
+  <game version='v1.0.3.12345' />
+  <launcher type='BUTRLoader' version='1.8.0.0' />
+  <runtime value='.NET Framework 4.8' />
+  <butrloader version='1.8.0' />
+  <launcherex version='1.8.0.0' />
+</report>
+<h1>Bannerlord has encountered a problem and will close itself.</h1>
+<div id="exception">
+Exception information<br>
+Type: System.TypeLoadException<br>
+Message: Could not load type 'TaleWorlds.Core.ViewModelCollection.SelectorVM`1' from assembly 'TaleWorlds.Core.ViewModelCollection'.<br>
+Source: Bannerlord.MBOptionScreen<br>
+CallStack:<br>
+<ol>
+<li>at MCM.UI.GUI.ViewModels.SettingsVM..ctor(SettingsDefinition definition)</li>
+<li>at MCM.UI.GUI.ViewModels.ModOptionsVM.&lt;.ctor&gt;b__1(Object _)</li>
+</ol>
+<br>
+Inner Exception information<br>
+Type: System.IO.FileNotFoundException<br>
+Message: Could not load file or assembly 'TaleWorlds.Core.ViewModelCollection, Version=1.0.0.0' &amp; friends.<br>
+Source: NotAModule<br>
+CallStack:<br>
+<ol>
+<li>at System.Reflection.RuntimeAssembly.GetType(String name)</li>
+</ol>
+<br>
+</div>
+<div id="installed-modules">
+<ul>
+<li>
+Id: Bannerlord.Harmony<br>
+Name: Harmony<br>
+Version: v2.2.2.143<br>
+External: false<br>
+Vortex: true<br>
+Official: false<br>
+Singleplayer: true<br>
+Multiplayer: true<br>
+Dependencies:<br>
+Load Before Native<br>
+SubModules:<br>
+Harmony<br>
+Name: Harmony<br>
+DLLName: Bannerlord.Harmony.dll<br>
+SubModuleClassType: Bannerlord.Harmony.SubModule<br>
+Url: https://www.nexusmods.com/mountandblade2bannerlord/mods/2006<br>
+Additional Assemblies:<br>
+0Harmony.dll<br>
+</li>
+<li>
+Id: Bannerlord.MBOptionScreen<br>
+Name: Mod Configuration Menu v5<br>
+Version: v5.7.1<br>
+External: true<br>
+Vortex: false<br>
+Official: false<br>
+Singleplayer: true<br>
+Multiplayer: false<br>
+Dependencies:<br>
+Load After Bannerlord.Harmony (optional)<br>
+Incompatible SomethingOld<br>
+SubModules:<br>
+Url: https://steamcommunity.com/sharedfiles/filedetails/?id=2859238197<br>
+</li>
+<li>
+Id: Native<br>
+Name: Native<br>
+Version: v1.0.3<br>
+External: false<br>
+Official: true<br>
+Singleplayer: true<br>
+Multiplayer: true<br>
+</li>
+<li>
+Id: Bannerlord.Harmony<br>
+Name: Harmony duplicate<br>
+Version: v0.0.1<br>
+</li>
+</ul>
+</div>
+<div id="involved-modules">
+<ul>
+<li>
+<a href='#Bannerlord.MBOptionScreen'>Bannerlord.MBOptionScreen</a>
+<ul>
+<li>Frame: MCM.UI.GUI.ViewModels::SettingsVM..ctor<br>Approximate IL Offset: IL_0042</li>
+</ul>
+</li>
+</ul>
+</div>
+<div id="assemblies">
+<ul></ul>
+</div>
+<div id="harmony-patches">
+<ul></ul>
+</div>
+</body>
+</html>

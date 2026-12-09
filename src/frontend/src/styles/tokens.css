@@ -1,0 +1,110 @@
+/*
+ * Design tokens. Light values are the defaults; `.butr-dark` on <html> overrides them.
+ * The sidebar (--side-*) is a constant dark surface in both themes.
+ */
+:root {
+  /* Surfaces */
+  --bg: #f4f3ef;
+  --sf: #ffffff; /* card / panel */
+  --sf2: #fafaf7; /* table header */
+  --hl: #faf8f0; /* row hover */
+  --seg: #e9e7df; /* segmented-control track */
+
+  /* Borders */
+  --bd1: #e2dfd6; /* card border */
+  --bd2: #efede6; /* inner divider */
+  --bd3: #d8d5cb; /* input border */
+
+  /* Gold / accent family */
+  --gold: #b0a069; /* primary button bg / accent line */
+  --gold-on: #17191c; /* text on gold */
+  --gold-tx: #7d6a2e; /* gold text / links: 5.2:1 on --sf */
+  --gold-tx-hover: #66561f;
+  --goldbg: #f4f1e4; /* gold-tint chip bg */
+  --goldsel: #faf6e9; /* selected/peeked row bg */
+  --goldbd1: #e2d9b8;
+  --goldbd2: #b0a069;
+  --goldbd3: #e6d7ae;
+  --fpbg: #f7f0e0; /* fingerprint mono chip bg */
+
+  /* Text ramp */
+  --tx1: #1e2126; /* primary */
+  --tx2: #3d4046;
+  --tx3: #5c6066;
+  --tx4: #6f7379;
+  --tx5: #9a9689; /* faint / placeholder */
+
+  /* Semantic states: text, tint and border for errors, success and warnings */
+  --danger: #a8432c;
+  --danger-bg: #f7e4e0;
+  --danger-bd: #e8c9c9;
+  --ok: #2f6b4a;
+  --ok-bg: #e8f0eb;
+  --warn: #85571a;
+  --warn-bg: #f5ebd5;
+
+  /* Sidebar (constant dark surface) */
+  --side-bg: #17191c;
+  --side-raised: #22252a; /* tenant switcher, menus */
+  --side-bd: #33373d;
+  --side-tx: #b8bcc2;
+  --side-tx-strong: #d9d4c5;
+  --side-tx-muted: #868a91; /* section labels, footer links: 4.5:1 on --side-bg */
+  --side-heading: #ffffff;
+  --side-hover: rgba(255, 255, 255, 0.06);
+  --side-divider: #2a2d32;
+  --side-active-tx: #d9c98d;
+  --side-active-bg: rgba(176, 160, 105, 0.16);
+
+  /* Radii */
+  --r-pill: 99px;
+  --r-card: 10px;
+  --r-input: 8px;
+  --r-seg: 9px;
+
+  /* Shadows */
+  --sh-pop: 0 10px 28px rgba(0, 0, 0, 0.16);
+  --sh-seg: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --sh-card: 0 10px 28px rgba(0, 0, 0, 0.08);
+
+  color-scheme: light;
+}
+
+.butr-dark {
+  color-scheme: dark;
+
+  --bg: #1b1d21;
+  --sf: #24272c;
+  --sf2: #202328;
+  --hl: #2b2d31;
+  --seg: #2a2d32;
+
+  --bd1: #3a3d43;
+  --bd2: #32353b;
+  --bd3: #43474e;
+
+  --gold-tx: #d3bd7a; /* links and the fp: chip need 4.5:1 on --sf */
+  --gold-tx-hover: #e6d49a;
+  --goldbg: #3a341f;
+  --goldsel: #34301d;
+  --goldbd1: #4a4432;
+  --goldbd2: #55502f;
+  --goldbd3: #56492a;
+  --fpbg: #33301f;
+
+  --tx1: #e6e9ed;
+  --tx2: #c6cbd2;
+  --tx3: #a7adb5;
+  --tx4: #9298a1;
+  --tx5: #83878e;
+
+  --danger: #e08573;
+  --danger-bg: #3d211b;
+  --danger-bd: #5c3a2b;
+  --ok: #8cc4a2;
+  --ok-bg: #1c2e24;
+  --warn: #d9b06a;
+  --warn-bg: #3a2f17;
+
+  --sh-pop: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
