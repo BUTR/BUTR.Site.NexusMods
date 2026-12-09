@@ -48,12 +48,14 @@ internal static class CrashReportGroupSearch
     /// <summary>
     /// Groups whose unions are smaller than their members' distinct values. Concurrent merges of one
     /// fingerprint are last-writer-wins on the arrays, so this drift keeps count and latest intact and
-    /// is invisible to a scalar comparison. Involved modules are fixed by the fingerprint and not checked.
+    /// is invisible to a scalar comparison.
     /// </summary>
     public static IQueryable<GroupKey> WhereArraysDrifted(IQueryable<CrashReportGroupSearchEntity> groups, IQueryable<CrashReportSearchEntity> searchEntities) => groups
         .Where(g =>
             g.ModuleIds.Length != searchEntities.Where(m => m.TenantId == g.TenantId && m.Fingerprint == g.Fingerprint).SelectMany(m => m.ModuleIds).Distinct().Count() ||
             g.ModPairs.Length != searchEntities.Where(m => m.TenantId == g.TenantId && m.Fingerprint == g.Fingerprint).SelectMany(m => m.ModPairs).Distinct().Count() ||
+            g.InvolvedModuleIds.Length != searchEntities.Where(m => m.TenantId == g.TenantId && m.Fingerprint == g.Fingerprint).SelectMany(m => m.InvolvedModuleIds).Distinct().Count() ||
+            g.InvolvedModuleVersionPairs.Length != searchEntities.Where(m => m.TenantId == g.TenantId && m.Fingerprint == g.Fingerprint).SelectMany(m => m.InvolvedModuleVersionPairs).Distinct().Count() ||
             g.GameVersions.Length != searchEntities.Where(m => m.TenantId == g.TenantId && m.Fingerprint == g.Fingerprint).Select(m => m.GameVersion).Distinct().Count())
         .Select(g => new GroupKey(g.TenantId, g.Fingerprint));
 

@@ -37,9 +37,9 @@ internal sealed class GetCrashReportsGroupedQueryHandler(
 
         var visible = await UserModAccess.LoadCrashReportGroupVisibilityFilterAsync(unitOfRead, userId, role.IsStaff(), ct);
 
-        // A fingerprint's involved modules and versions are inputs to its hash, so the module filter applies to
-        // groups as well. Applied before the projection so it stays array containment against a GIN index and
-        // lands in the same query level as the window total that carries paging.
+        // The rollup keeps the union of its members' involved modules and versions, so the module filter matches a
+        // group when any of its reports matches. Applied before the projection so it stays array containment against
+        // a GIN index and lands in the same query level as the window total that carries paging.
         var (moduleFilter, remainingFilters, filterError) = CrashReportModuleFilter.ExtractForGroups(query.Filters);
         if (filterError is not null)
             return new InvalidInputException(filterError);

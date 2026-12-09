@@ -122,7 +122,7 @@ describe('buildGroupedSieve', () => {
     expect(sieve).toContain('Status==Unresolved');
   });
 
-  // Involved modules and their versions are hashed into the fingerprint, so groups can answer this.
+  // Groups keep the union of their reports' involved modules and versions, so they can answer this.
   it('carries the module filter through in both forms', () => {
     expect(buildGroupedSieve(filters({ module: 'Bannerlord.Harmony' }), 'none')).toContain(
       'Module@=Bannerlord.Harmony',

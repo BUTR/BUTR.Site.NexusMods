@@ -194,7 +194,7 @@ All crash report tables live in the `crash_report` schema, configured in [Server
 | Column | Source |
 | --- | --- |
 | `LastExceptionTypeId` | The innermost exception (highest `OrderIndex`) |
-| `Fingerprint` | `ComputeFingerprint` (see [Fingerprints](#fingerprints-and-groups)) |
+| `Fingerprint` | `CrashReportFingerprint.Compute` (see [Fingerprints](#fingerprints-and-groups)) |
 | `TopInvolvedModuleId` | The involved module with the lowest involved index |
 | `ModuleIds` | Every module id of the report, involved or not |
 | `ModPairs` | `"{(int) ModProviderType}_{ModId}"` for each module with a mod provider |
@@ -212,7 +212,8 @@ Storing these array columns directly on the search row lets list queries filter 
 [CrashReportGroupSearchEntity.cs](../src/BUTR.Site.NexusMods.Domain/Entities/CrashReportGroupSearchEntity.cs) stores one precomputed rollup row per tenant and fingerprint. The grouped endpoint queries this table directly instead of aggregating `crash_report_search` on every page load. Each row holds tenant-wide aggregates that do not vary by viewer:
 
 - `Count` and `LatestCreatedAt` across all member reports.
-- `LastExceptionTypeId`, `TopInvolvedModuleId`, and `TopInvolvedModuleVersion`, which are identical for all members because the exception type and involved modules feed the fingerprint hash.
+- `LastExceptionTypeId`, which is identical for all members because the exception type feeds the fingerprint hash.
+- `TopInvolvedModuleId` and `TopInvolvedModuleVersion`, taken from the group's newest report. Involved modules are not part of the fingerprint, so members can differ; `MergedWith` replaces them only when the delta is newer.
 - `GameVersions`, the distinct game versions across members in natural version order (game version is not part of the fingerprint hash, so a group can span multiple game versions).
 - The union arrays `ModuleIds`, `ModPairs`, `InvolvedModuleIds`, and `InvolvedModuleVersionPairs`, which drive group visibility and group module filtering.
 
@@ -224,11 +225,12 @@ While the database-side increment prevents concurrent writers from losing a coun
 
 [ReconcileCrashReportSearchCommandHandler.cs](../src/BUTR.Site.NexusMods.Application/CrashReport/Commands/ReconcileCrashReportSearch/ReconcileCrashReportSearchCommandHandler.cs) repairs both search tables. [CrashReportSearchReconciliationJob.cs](../src/BUTR.Site.NexusMods.Server/Jobs/CrashReportSearchReconciliationJob.cs) runs it daily at 00:00 UTC per tenant with a 6-hour timeout:
 
-1. Finds crash reports missing a search row in batches of 1,000 and inserts their search and involved rows with insert-or-ignore (deferring rollup updates to step 5).
-2. Runs `HealGroupSearchAsync`, which reads the rollup table before aggregating `crash_report_search`. Reading the rollup first ensures that a fingerprint ingested between the two reads is rebuilt rather than mistakenly deleted as an orphan.
-3. Flags a group as drifted if its rollup row is missing, if its `Count` or latest timestamp differs from `crash_report_search`, or if `CrashReportGroupSearch.WhereArraysDrifted` (run in slices of 500 fingerprints) finds that `ModuleIds`, `ModPairs`, or `GameVersions` is shorter than the distinct values across its members.
-4. Deletes orphan rollup rows that have no remaining member rows.
-5. Rebuilds each drifted group from its members using `CreateDelta` and `UpsertAsync` in chunks of 100, each in its own transaction. Failed chunks are logged while the remaining chunks continue, and the handler throws at the end if any chunk failed.
+1. Finds crash reports missing a search row in batches of 1,000 and inserts their search and involved rows with insert-or-ignore (deferring rollup updates to step 6).
+2. Computes the fingerprint of every search row stored without one, in batches of 500, with the same code ingest uses. The heal that follows builds those rows' groups.
+3. Runs `HealGroupSearchAsync`, which reads the rollup table before aggregating `crash_report_search`. Reading the rollup first ensures that a fingerprint ingested between the two reads is rebuilt rather than mistakenly deleted as an orphan.
+4. Flags a group as drifted if its rollup row is missing, if its `Count` or latest timestamp differs from `crash_report_search`, or if `CrashReportGroupSearch.WhereArraysDrifted` (run in slices of 500 fingerprints) finds that `ModuleIds`, `ModPairs`, `InvolvedModuleIds`, `InvolvedModuleVersionPairs`, or `GameVersions` is shorter than the distinct values across its members.
+5. Deletes orphan rollup rows that have no remaining member rows.
+6. Rebuilds each drifted group from its members using `CreateDelta` and `UpsertAsync` in chunks of 100, each in its own transaction. Failed chunks are logged while the remaining chunks continue, and the handler throws at the end if any chunk failed.
 
 `SelectRollupInputs` omits the exception text when loading member rows so rebuilding large groups stays bounded in memory, and the rebuild automatically picks up any rows created in step 1. Drift typically arises when a replayed event over-counts a group by one or when concurrent merges on the same fingerprint drop array entries.
 
@@ -236,13 +238,16 @@ While the database-side increment prevents concurrent writers from losing a coun
 
 ### How the code computes a fingerprint
 
-`CrashReportSearchEntity.ComputeFingerprint` joins three inputs with `\n`:
+[CrashReportFingerprint.cs](../src/BUTR.Site.NexusMods.Domain/Helpers/CrashReportFingerprint.cs) joins these inputs with `\n`:
 
 1. The innermost exception type (`LastExceptionTypeId`).
-2. The first five trimmed lines of the exception text that start with `at` followed by a space.
-3. Each involved module formatted as `"{ModuleId}:{ModuleVersion}"`, sorted in ordinal order.
+2. The first five frames of the innermost exception, each reduced to its bare method name.
 
-The UTF-8 bytes are hashed with `XxHash64` and encoded with `CrockfordBase32`. Reports sharing the same innermost exception type, top stack frames, and involved module versions share a fingerprint regardless of game version.
+The innermost exception is the text after the last `Inner Exception information` marker, or the whole text when there is none. Its frames are the trimmed lines that start with `at` followed by a space. Each frame keeps the text before the first `(`, drops generic arguments (`<...>`, which also removes legacy HTML tags), drops a trailing Harmony `_PatchN` suffix and keeps the last space-separated token. `at void Ns.Type<T>.Method_Patch1(Arg a) in file.cs:line 5` becomes `Ns.Type.Method`.
+
+The UTF-8 bytes are hashed with `XxHash64` and encoded with `CrockfordBase32`. Involved modules, their versions and the game version are not part of the key, so a crash keeps its group across mod and game updates and across report formats. The findings behind this key are in [crash-fingerprint.md](crash-fingerprint.md).
+
+The key is computed from the stored exception text, so every search row can be recomputed without the raw report. The `RecomputeCrashReportFingerprints` migration switched to this key by blanking every fingerprint, the rollup and the group statuses; the reconciliation job then filled the fingerprints and rebuilt the groups. Old group statuses and `fixes fp:` references were not carried over.
 
 ### What a group is
 

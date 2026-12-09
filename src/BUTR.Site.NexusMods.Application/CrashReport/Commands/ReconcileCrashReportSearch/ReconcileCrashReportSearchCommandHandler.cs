@@ -1,6 +1,7 @@
 using BUTR.Site.NexusMods.Application.Commands;
 using BUTR.Site.NexusMods.Domain;
 using BUTR.Site.NexusMods.Domain.Entities;
+using BUTR.Site.NexusMods.Domain.Helpers;
 using BUTR.Site.NexusMods.Domain.Repository;
 using BUTR.Site.NexusMods.Domain.Results;
 using BUTR.Site.NexusMods.Domain.Services;
@@ -17,6 +18,7 @@ internal sealed class ReconcileCrashReportSearchCommandHandler(
     private const int BatchSize = 1000;
     private const int HealChunkSize = 100;
     private const int ArrayDriftSliceSize = 500;
+    private const int FingerprintBatchSize = 500;
 
     public async ValueTask<Result<int>> Handle(ReconcileCrashReportSearchCommand command, CancellationToken ct)
     {
@@ -58,9 +60,44 @@ internal sealed class ReconcileCrashReportSearchCommandHandler(
             if (missing.Count < BatchSize) break;
         }
 
+        var computed = await ComputeMissingFingerprintsAsync(ct);
+        if (computed > 0)
+            logger.LogInformation("Computed {Count} missing crash report fingerprints", computed);
+
         await HealGroupSearchAsync(ct);
 
         return created;
+    }
+
+    /// <summary>
+    /// Fills rows stored without a fingerprint, with the same code ingest uses. The heal that follows builds their groups.
+    /// </summary>
+    private async Task<int> ComputeMissingFingerprintsAsync(CancellationToken ct)
+    {
+        var computed = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            await using var unitOfWrite = unitOfWorkFactory.CreateUnitOfWrite();
+            var rows = await unitOfWrite.Query<CrashReportSearchEntity>()
+                .Where(x => x.Fingerprint == "")
+                // The (tenant, fingerprint) index serves this order without a sort.
+                .OrderBy(x => x.Fingerprint)
+                .Take(FingerprintBatchSize)
+                .ToListAsync(ct);
+
+            if (rows.Count == 0) break;
+
+            foreach (var row in rows)
+                row.Fingerprint = CrashReportFingerprint.Compute(row.LastExceptionTypeId, row.Exception);
+            await unitOfWrite.SaveChangesAsync(ct);
+
+            computed += rows.Count;
+            if (rows.Count < FingerprintBatchSize) break;
+        }
+
+        return computed;
     }
 
     /// <summary>

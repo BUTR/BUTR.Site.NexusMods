@@ -4,11 +4,7 @@ using BUTR.Site.NexusMods.Domain.Primitives;
 
 using NodaTime;
 
-using System;
-using System.Collections.Generic;
-using System.IO.Hashing;
 using System.Linq;
-using System.Text;
 
 namespace BUTR.Site.NexusMods.Domain.Entities;
 
@@ -32,7 +28,7 @@ public sealed partial class CrashReportSearchEntity : ITenantEntity
             Exception = crashReport.Exception,
             Url = crashReport.Url,
             CreatedAt = crashReport.CreatedAt,
-            Fingerprint = ComputeFingerprint(lastExceptionTypeId, crashReport.Exception, involved),
+            Fingerprint = CrashReportFingerprint.Compute(lastExceptionTypeId, crashReport.Exception),
             FixedIn = null,
             TopInvolvedModuleId = involved.Count > 0 ? (string) involved[0].ModuleId : string.Empty,
             ModuleIds = crashReport.Modules.Select(x => (string) x.ModuleId).ToArray(),
@@ -59,22 +55,6 @@ public sealed partial class CrashReportSearchEntity : ITenantEntity
                 ModuleVersion = x.ModuleVersion,
             }));
         return entity;
-    }
-
-    private static string ComputeFingerprint(ExceptionTypeId lastExceptionTypeId, string exceptionText, IEnumerable<CrashReportToModuleEntity> involved)
-    {
-        var frames = (exceptionText ?? string.Empty)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(l => l.StartsWith("at ", StringComparison.Ordinal))
-            .Take(5);
-        var parts = new List<string> { (string) lastExceptionTypeId };
-        parts.AddRange(frames);
-        parts.AddRange(involved
-            .Select(x => $"{(string) x.ModuleId}:{(string) x.ModuleVersion}")
-            .OrderBy(x => x, StringComparer.Ordinal));
-
-        var hash = XxHash64.HashToUInt64(Encoding.UTF8.GetBytes(string.Join('\n', parts)));
-        return CrockfordBase32.Encode(hash);
     }
 
     [IsIdentity]

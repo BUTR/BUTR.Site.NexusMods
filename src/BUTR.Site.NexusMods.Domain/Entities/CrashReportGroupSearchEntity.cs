@@ -22,21 +22,22 @@ public sealed partial class CrashReportGroupSearchEntity : ITenantEntity
     /// <summary>
     /// The rollup contribution of a set of member reports sharing one fingerprint. <see cref="Count"/>
     /// is the delta the upsert adds on conflict, so a concurrent writer cannot lose the increment.
-    /// Exception type and top module are constant across members; both feed the fingerprint hash.
+    /// Exception type is constant across members, since it feeds the fingerprint hash.
     /// </summary>
     public static CrashReportGroupSearchEntity CreateDelta(IReadOnlyCollection<CrashReportSearchEntity> members)
     {
-        var first = members.First();
+        // Ties broken by id, so a rebuild picks the same member whatever order the rows arrive in.
+        var newest = members.MaxBy(x => (x.CreatedAt, x.Id))!;
         return new()
         {
-            TenantId = first.TenantId,
-            Fingerprint = first.Fingerprint,
+            TenantId = newest.TenantId,
+            Fingerprint = newest.Fingerprint,
             Count = members.Count,
-            LatestCreatedAt = members.Max(x => x.CreatedAt),
-            LastExceptionTypeId = first.LastExceptionTypeId,
-            TopInvolvedModuleId = first.TopInvolvedModuleId,
+            LatestCreatedAt = newest.CreatedAt,
+            LastExceptionTypeId = newest.LastExceptionTypeId,
+            TopInvolvedModuleId = newest.TopInvolvedModuleId,
             // Index 0 of the aligned arrays is the top module; taken from the same member as the id above.
-            TopInvolvedModuleVersion = first.InvolvedModuleVersions.Length > 0 ? first.InvolvedModuleVersions[0] : string.Empty,
+            TopInvolvedModuleVersion = newest.InvolvedModuleVersions.Length > 0 ? newest.InvolvedModuleVersions[0] : string.Empty,
             // Ordered as well as deduplicated: see the remarks on GameVersions.
             GameVersions = members.Select(x => (string) x.GameVersion).Distinct().Order(NaturalStringComparer.Instance).ToArray(),
             ModuleIds = members.SelectMany(x => x.ModuleIds).Distinct().ToArray(),
@@ -56,8 +57,8 @@ public sealed partial class CrashReportGroupSearchEntity : ITenantEntity
         Count = delta.Count,
         LatestCreatedAt = delta.LatestCreatedAt > LatestCreatedAt ? delta.LatestCreatedAt : LatestCreatedAt,
         LastExceptionTypeId = LastExceptionTypeId,
-        TopInvolvedModuleId = TopInvolvedModuleId,
-        TopInvolvedModuleVersion = TopInvolvedModuleVersion,
+        TopInvolvedModuleId = delta.LatestCreatedAt > LatestCreatedAt ? delta.TopInvolvedModuleId : TopInvolvedModuleId,
+        TopInvolvedModuleVersion = delta.LatestCreatedAt > LatestCreatedAt ? delta.TopInvolvedModuleVersion : TopInvolvedModuleVersion,
         // Re-ordered on every merge: Union() alone would leave a late report's older build in arrival order.
         GameVersions = GameVersions.Union(delta.GameVersions).Order(NaturalStringComparer.Instance).ToArray(),
         ModuleIds = ModuleIds.Union(delta.ModuleIds).ToArray(),
@@ -78,6 +79,10 @@ public sealed partial class CrashReportGroupSearchEntity : ITenantEntity
 
     public required ExceptionTypeId LastExceptionTypeId { get; init; }
 
+    /// <summary>
+    /// Top involved module of the group's newest report. Modules are not part of the fingerprint, so
+    /// members can differ; <see cref="InvolvedModuleIds"/> holds them all.
+    /// </summary>
     public required string TopInvolvedModuleId { get; init; }
 
     /// <summary>
@@ -108,9 +113,8 @@ public sealed partial class CrashReportGroupSearchEntity : ITenantEntity
     /// answer the same module filter the per-report list does.
     /// </summary>
     /// <remarks>
-    /// <c>ComputeFingerprint</c> hashes every involved module id with its version, so all members of a
-    /// fingerprint share one involved set by construction (the hash sorts; the arrays follow involved index).
-    /// They are still accumulated as a union, so "this group has a report involving X" holds regardless.
+    /// Unions over the members: involved modules are not part of the fingerprint, so the filter means
+    /// "a report in this group involved X".
     /// </remarks>
     public required string[] InvolvedModuleIds { get; init; }
 

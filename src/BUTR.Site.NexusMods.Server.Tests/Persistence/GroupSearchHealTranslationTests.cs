@@ -54,6 +54,8 @@ public sealed class GroupSearchHealTranslationTests : IDisposable
 
         Assert.Contains("unnest", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("cardinality", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("involved_module_ids", sql, StringComparison.Ordinal);
+        Assert.Contains("involved_module_version_pairs", sql, StringComparison.Ordinal);
     }
 
     [Fact]
