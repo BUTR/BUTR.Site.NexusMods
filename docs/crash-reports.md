@@ -139,6 +139,17 @@ A response is rejected, and the report is counted as a parse failure, if any of 
 
 After structural validation passes, Domain primitives validate module ids, versions, exception types, and the game version.
 
+### Legacy HTML exception text
+
+The parser package reads a legacy report's exception section as raw HTML and leaves markup in the text: the call stack's `<ol>` and `</li>`, and character entities. Older reports also write generics raw (`MbEvent<T>.InvokeList`), which the HTML parser reads as elements, so they came out lowercased with closing tags added (`MbEvent<t>.InvokeList(...)</t></t>`) and multi-argument lists turned into attributes (`Dictionary<hero, int="">`).
+
+Two steps give legacy reports the plain-text format of JSON reports:
+
+1. [LegacyHtmlExceptionMarkup.cs](../src/BUTR.Site.NexusMods.Server.CrashReport.v14/LegacyHtmlExceptionMarkup.cs) escapes every `<` in the exception section that does not start a `<br>`, `<ol>` or `<li>` tag before parsing, so generics stay text with their case.
+2. [LegacyHtmlExceptionText.cs](../src/BUTR.Site.NexusMods.Parsing/CrashReports/LegacyHtmlExceptionText.cs) removes the list markup, closing tags and empty attribute values from each exception's type, message and call stack, then decodes entities.
+
+Reports stored before this still hold the old text. The manual `CrashReportLegacyExceptionCleanupJob` runs step 2 over the stored legacy reports (version 12 and older) of `crash_report` and `crash_report_search`, in batches of 500 by id. It can run more than once. Case and the original type names of multi-argument generics cannot be recovered, so those reports keep lowercased generics (`MbEvent<t>`, `Dictionary<hero, int>`). The fingerprint normalisation drops generics, so the clean-up does not change any fingerprint.
+
 ### File formats and the v13 and v14 projects
 
 Format versions 13 and 14 live in separate projects: [BUTR.Site.NexusMods.Server.CrashReport.v13](../src/BUTR.Site.NexusMods.Server.CrashReport.v13/CrashReportV13.cs) pins `BUTR.CrashReport.Bannerlord.Parser` 13.0.0.82 via `VersionOverride`, and [BUTR.Site.NexusMods.Server.CrashReport.v14](../src/BUTR.Site.NexusMods.Server.CrashReport.v14/CrashReportV14.cs) pins 14.0.0.112. Despite the `Server.` prefix in their names, both projects run in the parsing service as well as the server.

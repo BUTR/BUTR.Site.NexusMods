@@ -4,7 +4,7 @@ Report.Version = 12
 Report.GameVersion = v1.0.3.12345
 Report.Url = https://crash.example/FIXTURE0001
 Report.CreatedAt = 2026-12-01T10:30:00Z
-Report.Exception = "\nException information\nType: System.TypeLoadException\nMessage: Could not load type \u0027TaleWorlds.Core.ViewModelCollection.SelectorVM\u00601\u0027 from assembly \u0027TaleWorlds.Core.ViewModelCollection\u0027.\nCallStack:\n\u003Col\u003E\nat MCM.UI.GUI.ViewModels.SettingsVM..ctor(SettingsDefinition definition)\u003C/li\u003E\nat MCM.UI.GUI.ViewModels.ModOptionsVM.\u0026lt;.ctor\u0026gt;b__1(Object _)\u003C/li\u003E\n\n\n\nInner Exception information\nType: System.IO.FileNotFoundException\nMessage: Could not load file or assembly \u0027TaleWorlds.Core.ViewModelCollection, Version=1.0.0.0\u0027 \u0026amp; friends.\nCallStack:\n\u003Col\u003E\nat System.Reflection.RuntimeAssembly.GetType(String name)\u003C/li\u003E\n\n\n"
+Report.Exception = "\nException information\nType: System.TypeLoadException\nMessage: Could not load type \u0027TaleWorlds.Core.ViewModelCollection.SelectorVM\u00601\u0027 from assembly \u0027TaleWorlds.Core.ViewModelCollection\u0027.\nCallStack:\nat MCM.UI.GUI.ViewModels.SettingsVM..ctor(SettingsDefinition definition)\nat MCM.UI.GUI.ViewModels.ModOptionsVM.\u003C.ctor\u003Eb__1(Object _)\n\n\n\nInner Exception information\nType: System.IO.FileNotFoundException\nMessage: Could not load file or assembly \u0027TaleWorlds.Core.ViewModelCollection, Version=1.0.0.0\u0027 \u0026 friends.\nCallStack:\nat System.Reflection.RuntimeAssembly.GetType(String name)\n\n\n"
 Report.DomainEvents = "CrashReportCreatedEvent"
 Metadata = "present"
 Metadata.TenantId = 1

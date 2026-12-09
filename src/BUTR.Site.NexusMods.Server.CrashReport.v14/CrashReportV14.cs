@@ -72,7 +72,7 @@ CallStack:
 
     internal static CrashReportParseResponse ParseLegacyHtml(byte version, ReadOnlyMemory<byte> utf8, bool storedPartsOnly, CancellationToken ct)
     {
-        var content = LegacyHtmlDynamicAssemblies.MarkUnhashed(Encoding.UTF8.GetString(utf8.Span));
+        var content = LegacyHtmlExceptionMarkup.EscapeGenerics(LegacyHtmlDynamicAssemblies.MarkUnhashed(Encoding.UTF8.GetString(utf8.Span)));
 
         // The stored part alone, where it can be told apart safely; otherwise the whole report.
         if (storedPartsOnly && LegacyHtmlStoredParts.Read(content, ct) is { } head)
@@ -91,17 +91,25 @@ CallStack:
             return CrashReportParseResponse.Failed(ParseErrors.From(e));
         }
 
-        return report is null
-            ? CrashReportParseResponse.Failed("The parser returned no report.")
-            : FromModel(new StoredReport
-            {
-                Id = report.Id,
-                Version = report.Version,
-                Exception = report.Exception,
-                Metadata = report.Metadata,
-                Modules = report.Modules,
-                InvolvedModules = report.InvolvedModules,
-            }, ct);
+        if (report is null)
+            return CrashReportParseResponse.Failed("The parser returned no report.");
+
+        for (var current = report.Exception; current is not null; current = current.InnerException)
+        {
+            current.Type = LegacyHtmlExceptionText.Clean(current.Type);
+            current.Message = LegacyHtmlExceptionText.Clean(current.Message);
+            current.CallStack = LegacyHtmlExceptionText.Clean(current.CallStack);
+        }
+
+        return FromModel(new StoredReport
+        {
+            Id = report.Id,
+            Version = report.Version,
+            Exception = report.Exception,
+            Metadata = report.Metadata,
+            Modules = report.Modules,
+            InvolvedModules = report.InvolvedModules,
+        }, ct);
     }
 
     /// <summary>Parses an untrusted v14 JSON report into plain data; whatever goes wrong is the report's failure.</summary>
