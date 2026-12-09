@@ -23,6 +23,9 @@ public static class CrashReportFingerprint
     // Patching infrastructure: when the innermost exception stops in here, the patching mod is further out.
     private static readonly string[] PatchingLibraryPrefixes = ["HarmonyLib.", "MonoMod."];
 
+    // Runtime frames name neither the patching mod nor the patch target, so they neither block nor fill the appended frame.
+    private static readonly string[] RuntimePrefixes = ["System.", "Microsoft."];
+
     /// <param name="url">The report's public URL; a report without frames is keyed by the public id at its end.</param>
     public static string Compute(ExceptionTypeId innermostExceptionTypeId, string? exceptionText, string url)
     {
@@ -38,20 +41,21 @@ public static class CrashReportFingerprint
     }
 
     /// <summary>
-    /// The first <see cref="FrameCount"/> normalised frames of the innermost exception. When none of them is outside a
-    /// patching library, the first such frame of the enclosing exceptions (innermost first) is appended.
+    /// The first <see cref="FrameCount"/> normalised frames of the innermost exception. When they include a patching
+    /// library frame and are otherwise only runtime frames, the first frame of the enclosing exceptions (innermost first)
+    /// that is neither is appended.
     /// </summary>
     public static IEnumerable<string> KeyFrames(string exceptionText)
     {
         // Outermost first, as the stored text lists them.
         var exceptions = exceptionText.Split(InnerExceptionMarker);
         var innermost = Frames(exceptions[^1]).Take(FrameCount).ToList();
-        if (innermost.Any(f => !IsPatchingLibraryFrame(f)))
+        if (!innermost.Any(IsPatchingLibraryFrame) || innermost.Any(f => !IsPatchingLibraryFrame(f) && !IsRuntimeFrame(f)))
             return innermost;
 
         var enclosing = Enumerable.Reverse(exceptions[..^1])
             .SelectMany(Frames)
-            .FirstOrDefault(f => !IsPatchingLibraryFrame(f));
+            .FirstOrDefault(f => !IsPatchingLibraryFrame(f) && !IsRuntimeFrame(f));
         return enclosing is null ? innermost : innermost.Append(enclosing);
     }
 
@@ -63,6 +67,9 @@ public static class CrashReportFingerprint
 
     private static bool IsPatchingLibraryFrame(string frame) =>
         PatchingLibraryPrefixes.Any(p => frame.StartsWith(p, StringComparison.Ordinal));
+
+    private static bool IsRuntimeFrame(string frame) =>
+        RuntimePrefixes.Any(p => frame.StartsWith(p, StringComparison.Ordinal));
 
     /// <summary>The id at the end of the report's public URL.</summary>
     public static string PublicReportId(string url)
@@ -83,6 +90,12 @@ public static class CrashReportFingerprint
         // Legacy HTML reports can store compiler-generated names escaped, as &lt;Method&gt;b__0.
         var head = WebUtility.HtmlDecode(parenIndex < 0 ? line : line[..parenIndex]);
 
+        var text = NormaliseNames(head).TrimEnd();
+        return StripPatchSuffix(text[(text.LastIndexOf(' ') + 1)..]);
+    }
+
+    private static string NormaliseNames(string head)
+    {
         var name = new StringBuilder(head.Length);
         for (var i = 0; i < head.Length; i++)
         {
@@ -102,8 +115,9 @@ public static class CrashReportFingerprint
                 continue;
             }
 
-            // Lowercased because the legacy HTML parser lowercased these as tags.
-            name.Append(head.AsSpan(i, close - i + 1).ToString().ToLowerInvariant());
+            // Nested segments (<<Method>b__0>d) are normalised too; lowercased because the legacy HTML parser
+            // lowercased these as tags.
+            name.Append('<').Append(NormaliseNames(head[(i + 1)..close]).ToLowerInvariant()).Append('>');
             var next = close + 1;
             if (next < head.Length && char.IsAsciiLetter(head[next]))
                 name.Append(head[next++]);
@@ -112,8 +126,7 @@ public static class CrashReportFingerprint
             i = next - 1;
         }
 
-        var text = name.ToString().TrimEnd();
-        return StripPatchSuffix(text[(text.LastIndexOf(' ') + 1)..]);
+        return name.ToString();
     }
 
     private static int MatchingClose(string text, int open)

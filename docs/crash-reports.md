@@ -242,7 +242,7 @@ While the database-side increment prevents concurrent writers from losing a coun
 
 1. The innermost exception type (`LastExceptionTypeId`).
 2. The first five frames of the innermost exception, each reduced to its bare method name.
-3. Only when none of those frames is outside a patching library (`HarmonyLib.`, `MonoMod.`): the first frame outside one in the enclosing exceptions, innermost first. A failed Harmony patch then names the mod that applied it. Only one frame is added, so the key does not depend on how deep the outer stack was captured.
+3. Only when those frames include a patching library frame (`HarmonyLib.`, `MonoMod.`) and are otherwise only runtime frames (`System.`, `Microsoft.`): the first frame of the enclosing exceptions, innermost first, that is neither. A failed Harmony patch then names the mod that applied it. Only one frame is added, so the key does not depend on how deep the outer stack was captured.
 
 A report with no frames at all is keyed by its type and `report:` plus the public report id, the last path segment of its URL. It forms a group of its own instead of merging with every frameless report of the same type.
 
@@ -251,7 +251,7 @@ The innermost exception is the text after the last `Inner Exception information`
 - keeps the text before the first `(`, which drops parameters, legacy `</li>` and the ` in <path>:line N` suffix;
 - is HTML-decoded, since legacy reports can store `&lt;` and `&gt;`;
 - drops generic arguments (`<...>` after a name), which also removes legacy HTML tags;
-- keeps a compiler-generated segment (`<...>` at the start of a name) lowercased, with its kind letter but not its ordinal: `<OnTick>b__12_0` becomes `<ontick>b` and `<>c__DisplayClass3_0` becomes `<>c`. The ordinal changes between builds; lowercasing matches the legacy HTML parser;
+- keeps a compiler-generated segment (`<...>` at the start of a name) lowercased, with its kind letter but not its ordinal: `<OnTick>b__12_0` becomes `<ontick>b`, `<>c__DisplayClass3_0` becomes `<>c` and the nested `<<LoadAsync>b__0>d` becomes `<<loadasync>b>d`. The ordinal changes between builds; lowercasing matches the legacy HTML parser;
 - drops a trailing Harmony `_PatchN` suffix and keeps the last space-separated token, which drops the return type.
 
 `at void Ns.Type<T>.Method_Patch1(Arg a) in file.cs:line 5` becomes `Ns.Type.Method`.

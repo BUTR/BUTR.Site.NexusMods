@@ -73,6 +73,12 @@ CallStack:
         "at void Ns.Type.<LoadAsync>d__5.MoveNext()",
         "Ns.Type.<loadasync>d.MoveNext")]
     [InlineData("at void <Module>.Init()", "<module>.Init")]
+    [InlineData(
+        "at void Ns.Type.<<LoadAsync>b__0>d.MoveNext()",
+        "Ns.Type.<<loadasync>b>d.MoveNext")]
+    [InlineData(
+        "at void Ns.Type.<<LoadAsync>g__Local|0_1>d.MoveNext()",
+        "Ns.Type.<<loadasync>g>d.MoveNext")]
     [InlineData("at Ns.Type.Method_Patch", "Ns.Type.Method_Patch")]
     [InlineData("at Ns.Type.Method_Patch12", "Ns.Type.Method")]
     public void NormaliseFrame_ReducesToBareMethodName(string line, string expected)
@@ -170,6 +176,25 @@ at TaleWorlds.Core.ItemRosterElement.set_Amount(Int32 value)</li>
     }
 
     [Fact]
+    public void KeyFrames_PatchingLibraryWithRuntimeFrames_StillAppendsTheModFrame()
+    {
+        // The innermost exception is last in the text.
+        var withRuntime = HarmonyFailure.TrimEnd() + "\n   at void System.Collections.Generic.List<T>.ForEach(Action<T> action)\n";
+
+        Assert.Equal(
+            new[] { "HarmonyLib.PatchClassProcessor.PatchWithAttributes", "HarmonyLib.PatchClassProcessor.Patch", "System.Collections.Generic.List.ForEach", "GovernorsHandleIssues.SubModule.OnBeforeInitialModuleScreenSetAsRoot" },
+            CrashReportFingerprint.KeyFrames(withRuntime));
+    }
+
+    [Fact]
+    public void KeyFrames_RuntimeFramesOnly_AppendNothing()
+    {
+        const string text = "Exception information\nCallStack:\n   at System.ThrowHelper.ThrowKeyNotFoundException()\n\nInner Exception information\nCallStack:\n   at System.Collections.Generic.Dictionary.get_Item(TKey key)\n";
+
+        Assert.Equal(new[] { "System.Collections.Generic.Dictionary.get_Item" }, CrashReportFingerprint.KeyFrames(text));
+    }
+
+    [Fact]
     public void Compute_WithoutFrames_KeysOnThePublicReportId()
     {
         const string text = "\nException information\nType: System.NullReferenceException\nMessage: m\nCallStack:\n<ol>\n\n";
@@ -183,7 +208,7 @@ at TaleWorlds.Core.ItemRosterElement.set_Amount(Int32 value)</li>
     {
         yield return new object[] { (byte) 12, "v12.html", "System.IO.FileNotFoundException", new[] { "System.Reflection.RuntimeAssembly.GetType" } };
         yield return new object[] { (byte) 13, "v13.json", "System.TypeLoadException", new[] { "System.RuntimeTypeHandle.GetTypeByName" } };
-        yield return new object[] { (byte) 14, "v14.json", "System.NullReferenceException", new[] { "HarmonyLib.PatchProcessor.Patch", "System.Xml.XmlTextReaderImpl.Throw" } };
+        yield return new object[] { (byte) 14, "v14.json", "System.NullReferenceException", new[] { "HarmonyLib.PatchProcessor.Patch", "Bannerlord.UIExtenderEx.Prefabs2.PrefabComponent.Patch" } };
     }
 
     [Theory]
