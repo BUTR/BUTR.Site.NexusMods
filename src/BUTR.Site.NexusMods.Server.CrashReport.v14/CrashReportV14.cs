@@ -72,7 +72,7 @@ CallStack:
 
     internal static CrashReportParseResponse ParseLegacyHtml(byte version, ReadOnlyMemory<byte> utf8, bool storedPartsOnly, CancellationToken ct)
     {
-        var content = Encoding.UTF8.GetString(utf8.Span);
+        var content = LegacyHtmlDynamicAssemblies.MarkUnhashed(Encoding.UTF8.GetString(utf8.Span));
 
         // The stored part alone, where it can be told apart safely; otherwise the whole report.
         if (storedPartsOnly && LegacyHtmlStoredParts.Read(content, ct) is { } head)
