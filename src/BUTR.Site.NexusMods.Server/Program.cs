@@ -315,6 +315,7 @@ try
         opt.AddJob<NexusModsModFileProcessorJob>(CronScheduleBuilder.CronSchedule(AtEveryFirstDayOfMonth(06)).InTimeZone(TimeZoneInfo.Utc));
 
         // Manual
+        opt.AddJob<CrashReportAllProcessorJob>();
         opt.AddJob<NexusModsModFileSampleProcessorJob>();
         opt.AddJob<SteamWorkshopItemSampleProcessorJob>();
         opt.AddJob<SteamWorkshopItemReprocessorJob>();
