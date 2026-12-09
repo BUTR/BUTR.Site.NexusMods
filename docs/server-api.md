@@ -543,7 +543,8 @@ The server hosts a Model Context Protocol endpoint at `/mcp` using a stateless H
 | `list_fingerprints` | `GetCrashReportsGroupedQuery` | Optional `Status==` filter, sorted by `-Latest` |
 | `get_fingerprint_summary` | `GetCrashReportsGroupedQuery` | Filter `Fingerprint==`, page size 1 |
 | `resolve_fingerprint` | `ResolveCrashReportGroupCommand` | Sets the caller's triage status and comment |
-| `search_crash_reports` | `GetCrashReportsPaginatedQuery` | Builds `Module@=`, `GameVersion==`, `Fingerprint==`, and `Exception@=*` terms, sorted by `-CreatedAt` |
+| `search_crash_reports` | `GetCrashReportsPaginatedQuery` | Builds `Module@=`, `GameVersion==`, `Fingerprint==`, `Exception@=*` and `ReportId==` terms, sorted by `-CreatedAt`. `report_id` takes a public id (`A14940`) or the report URL and is the way from a report.butr.link id to the report's fingerprint group |
+| `find_mods_for_module` | `GetModsForModuleQuery` | Mods linked to one exact module id over every provider and link type: `ByStaff` first, then the oldest link, at most 20 with the total. Each mod has its provider, mod id, page URL, listing name, link type and link date. The same query serves `GET /api/v1/mods/by-module?module-id=`. No per-account visibility filter, as on `GET /api/v1/mods/paginated-mod-by-module-model` |
 
 Before the general paging clamp applies, the tools clamp page sizes to 1 through 200 and escape commas and pipes in user-supplied values. Tools return JSON strings with errors shaped as `{"error": "..."}`, and each tool re-checks the tenant context and asks for a `Tenant` header if it resolves to `None` or `Error`.
 

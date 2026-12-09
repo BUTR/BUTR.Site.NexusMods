@@ -10,7 +10,7 @@ namespace BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPag
 
 internal static class CrashReportModuleFilter
 {
-    private static readonly Regex UnescapedComma = new(@"(?<!\\),", RegexOptions.Compiled);
+    internal static readonly Regex UnescapedComma = new(@"(?<!\\),", RegexOptions.Compiled);
 
     /// <summary>
     /// <c>Module</c> is the canonical module filter and takes either <c>Bannerlord.Harmony</c> or

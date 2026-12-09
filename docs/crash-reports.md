@@ -398,6 +398,8 @@ Results project to [UserCrashReportModel](../src/BUTR.Site.NexusMods.Application
 
 `Module` is the unified module filter (`Module@=Bannerlord.Harmony` or `Module@=Bannerlord.Harmony@v1.0.0`). Values split at the last `@`, and pairs with an empty side are dropped as malformed. The remaining field names act as aliases for saved views and external callers. Field order in `HandledFields` matters: longer prefixes must appear first so `ModuleIds@=x` is not parsed as `Module` with value `Ids@=x`.
 
+The list endpoint also takes `ReportId==A14940`, the report's public id or its full URL, compared without case. [CrashReportIdFilter.cs](../src/BUTR.Site.NexusMods.Application/CrashReport/Queries/GetCrashReportsPaginated/CrashReportIdFilter.cs) extracts it before the general filter and resolves it through the `(tenant, file_id)` index of `crash_report_to_file`, where public ids are stored uppercase; a suffix match on the URL would scan every row. Only `==` is supported, once per request.
+
 All other filter terms are evaluated by the general filter against the projected model (see [server-api.md](server-api.md)). The frontend sends `GameVersion==`, `ExceptionType==`, `Fingerprint==`, `FingerprintStatus==`, `Status==`, `CreatedAt>=`, `CreatedAt<=`, and `Exception@=*` (free-text search) to the list endpoint, and `Latest`, `Status`, `ExceptionType`, and `Fingerprint` to the grouped endpoint.
 
 ### Sort order and page queries

@@ -133,6 +133,7 @@ Administrators and moderators manage manual links from the Link Manager screen. 
 | `GetModsToModulesByUnverifiedFileExposurePaginatedQuery` | Returns exposed module IDs grouped by listing. | `GET api/v1/ModToModule/ExposedPaginated` |
 | `GetLinkedModulesByModPaginatedQuery` | Returns listing-to-module links grouped by listing for a provider and link type. | `GET api/v1/Mods/PaginatedModulesByMod` |
 | `GetLinkedModByModulePaginatedQuery` | Returns listing-to-module links grouped by module. | `GET api/v1/Mods/PaginatedModByModuleModel` |
+| `GetModsForModuleQuery` | Returns the mods linked to one module id over every provider and link type, `ByStaff` first, then the oldest link, at most 20 with the total; each with its page URL and listing name. | `GET api/v1/Mods/ByModule`, MCP `find_mods_for_module` |
 | `GetModReleasesQuery` | Returns releases for a listing, optionally filtered by module, ordered by upload time. | `GET api/v1/Mods/Releases` |
 | `GetManualLinksPaginatedQuery` | Returns all manual links, newest first. | `GET api/v1/LinkManager/Paginated` |
 | `GetRawModQuery` | Returns the name and ID of a Nexus Mods mod owned by the caller. | `GET api/v1/NexusModsMod/Raws` |

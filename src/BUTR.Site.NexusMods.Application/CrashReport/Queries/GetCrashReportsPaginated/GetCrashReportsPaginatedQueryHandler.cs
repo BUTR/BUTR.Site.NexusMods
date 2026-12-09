@@ -39,7 +39,11 @@ internal sealed class GetCrashReportsPaginatedQueryHandler(
 
         var visibility = await UserModAccess.LoadCrashReportVisibilityFilterAsync(unitOfRead, userId, role.IsStaff(), ct);
 
-        var (moduleFilter, remainingFilters, filterError) = CrashReportModuleFilter.Extract(query.Filters);
+        var (reportFileId, withoutReportId, reportIdError) = CrashReportIdFilter.Extract(query.Filters);
+        if (reportIdError is not null)
+            return new InvalidInputException(reportIdError);
+
+        var (moduleFilter, remainingFilters, filterError) = CrashReportModuleFilter.Extract(withoutReportId);
         if (filterError is not null)
             return new InvalidInputException(filterError);
         query = query with { Filters = remainingFilters };
@@ -89,6 +93,14 @@ internal sealed class GetCrashReportsPaginatedQueryHandler(
         }
 
         var predicate = moduleFilter is null ? visibility : visibility.AndAlso(moduleFilter);
+        if (reportFileId is { } fileId)
+        {
+            var reportIds = await unitOfRead.Query<CrashReportToFileIdEntity>()
+                .Where(x => x.FileId == fileId)
+                .Select(x => x.CrashReportId)
+                .ToArrayAsync(ct);
+            predicate = predicate.AndAlso(x => reportIds.Contains(x.Id));
+        }
         var dbQuery = DbQueryBase(predicate);
 
         // Deferred paging: the exception text and module arrays make this a wide row, and computed

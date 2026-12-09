@@ -2733,6 +2733,65 @@
         ]
       }
     },
+    "/api/v1/mods/by-module": {
+      "get": {
+        "tags": [
+          "Mods"
+        ],
+        "summary": "The mods linked to one module id over every provider and link type: staff links first, then the oldest link,\r\nat most 20 with the total. A ByUnverifiedFileExposure link is a candidate (a file of the mod contains the module),\r\nnot proof of authorship.",
+        "description": "GET /api/v1/mods/by-module",
+        "operationId": "Mods_ByModule",
+        "parameters": [
+          {
+            "name": "module-id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModelOfModsForModuleModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Tenant": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKey": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/mods/releases": {
       "get": {
         "tags": [
@@ -8567,6 +8626,35 @@
           }
         }
       },
+      "ApiResultModelOfModsForModuleModel": {
+        "required": [
+          "value",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModsForModuleModel"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProblemDetails"
+              }
+            ]
+          }
+        }
+      },
       "ApiResultModelOfNexusModsOAuthUrlModel": {
         "required": [
           "value",
@@ -10336,6 +10424,43 @@
           }
         }
       },
+      "ModForModuleModel": {
+        "required": [
+          "provider",
+          "modId",
+          "url",
+          "name",
+          "linkType",
+          "linkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ModProviderType"
+          },
+          "modId": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkType": {
+            "$ref": "#/components/schemas/ModToModuleLinkType"
+          },
+          "linkedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        }
+      },
       "ModId": {
         "type": "string",
         "format": "uuid"
@@ -10492,6 +10617,29 @@
           },
           "uploadedAt": {
             "$ref": "#/components/schemas/Instant"
+          }
+        }
+      },
+      "ModsForModuleModel": {
+        "required": [
+          "total",
+          "mods"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "mods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModForModuleModel"
+            }
           }
         }
       },

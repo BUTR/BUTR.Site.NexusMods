@@ -175,6 +175,17 @@ X-BUTR-Signature-256:  sha256=<hex HMAC-SHA256("{timestamp}.{body}", secret)>`}<
           <li>
             <Inline>resolve_fingerprint</Inline> — set a group's triage status and comment.
           </li>
+          <li>
+            <Inline>search_crash_reports</Inline> — individual reports by module, game version,
+            fingerprint or exception text. Pass <Inline>report_id</Inline> (a report.butr.link id or
+            URL) to find a report's fingerprint group.
+          </li>
+          <li>
+            <Inline>find_mods_for_module</Inline> — the mods that ship a module id, on every
+            provider. <Inline>ByStaff</Inline> links are confirmed;{' '}
+            <Inline>ByUnverifiedFileExposure</Inline> means a file of that mod contains the module,
+            which can be a repack, so it is a candidate only.
+          </li>
         </ul>
       </Section>
 

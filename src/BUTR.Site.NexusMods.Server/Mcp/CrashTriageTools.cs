@@ -3,6 +3,7 @@ using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsGrouped
 using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPaginated;
 using BUTR.Site.NexusMods.Application.Dispatch;
 using BUTR.Site.NexusMods.Application.Eventing.Queries.GetEventsSince;
+using BUTR.Site.NexusMods.Application.Mod.Queries.GetModsForModule;
 using BUTR.Site.NexusMods.Domain.Enums;
 using BUTR.Site.NexusMods.Domain.Primitives;
 using BUTR.Site.NexusMods.Domain.Results;
@@ -139,12 +140,15 @@ public sealed class CrashTriageTools(
     [McpServerTool(Name = "search_crash_reports"), Description(
         "Searches individual crash reports visible to you, newest first, with optional filters. Use this to drill " +
         "into the reports behind a fingerprint or to find crashes for a specific module/version or game version. " +
-        "Returns full report rows (game version, involved modules + versions, exception, fingerprint, status, url).")]
+        "Returns full report rows (game version, involved modules + versions, exception, fingerprint, status, url). " +
+        "report_id is the way from a report.butr.link id to the site's group: read the fingerprint from the returned row " +
+        "and pass it to get_fingerprint_summary or resolve_fingerprint.")]
     public async Task<string> SearchCrashReports(
         [Description("Filter by exact game version, e.g. v1.2.9.")] string? game_version = null,
         [Description("Filter to reports involving this module, either a bare module id (RTSCamera) or a module at an exact version (RTSCamera@v1.0.0).")] string? module = null,
         [Description("Filter to a single crash fingerprint.")] string? fingerprint = null,
         [Description("Case-insensitive substring match on the exception text.")] string? exception_contains = null,
+        [Description("A crash report's public id, e.g. A14940, or its full URL (https://report.butr.link/A14940). Case-insensitive.")] string? report_id = null,
         [Description("1-based page number (default 1).")] int page = 1,
         [Description("Page size (default 20, min 5).")] int page_size = 20,
         CancellationToken ct = default)
@@ -157,6 +161,7 @@ public sealed class CrashTriageTools(
         if (!string.IsNullOrWhiteSpace(game_version)) terms.Add($"GameVersion=={Escape(game_version)}");
         if (!string.IsNullOrWhiteSpace(fingerprint)) terms.Add($"Fingerprint=={Escape(fingerprint)}");
         if (!string.IsNullOrWhiteSpace(exception_contains)) terms.Add($"Exception@=*{Escape(exception_contains)}");
+        if (!string.IsNullOrWhiteSpace(report_id)) terms.Add($"ReportId=={Escape(report_id.Trim())}");
 
         var query = new GetCrashReportsPaginatedQuery
         {
@@ -167,6 +172,24 @@ public sealed class CrashTriageTools(
         };
         var result = await queryDispatcher.QueryAsync(query, ct);
         return result.IsSuccess ? Serialize(result.Value?.Items) : Error(result.Error?.Message);
+    }
+
+    [McpServerTool(Name = "find_mods_for_module"), Description(
+        "Lists the mods linked to a module id, across Nexus Mods, Steam Workshop and GitHub, with at most 20 mods and " +
+        "the total. Each mod has its provider, the provider's mod id, its page URL, its listing name when known, the " +
+        "link type and when it was linked. ByStaff links are confirmed by staff and come first, then the oldest link. " +
+        "ByUnverifiedFileExposure means an uploaded file of this mod contains a module with this id: it can be a repack " +
+        "or a bundle, so it is a candidate, not proof of authorship. An unlinked module returns an empty list.")]
+    public async Task<string> FindModsForModule(
+        [Description("One exact module id, e.g. RTSCamera.")] string module_id,
+        CancellationToken ct = default)
+    {
+        if (RequireTenant() is { } error) return error;
+        if (string.IsNullOrWhiteSpace(module_id) || !ModuleId.TryFrom(module_id.Trim(), out var moduleId))
+            return Error("module_id must be a module id, e.g. RTSCamera.");
+
+        var result = await queryDispatcher.QueryAsync(new GetModsForModuleQuery(moduleId), ct);
+        return result.IsSuccess ? Serialize(result.Value) : Error(result.Error?.Message);
     }
 
     // Sieve splits filter terms on unescaped commas and values on unescaped pipes, so both are escaped in user-supplied values.

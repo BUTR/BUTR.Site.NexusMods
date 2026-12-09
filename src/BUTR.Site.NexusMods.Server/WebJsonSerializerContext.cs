@@ -56,6 +56,7 @@ namespace BUTR.Site.NexusMods.Server;
 [JsonSerializable(typeof(List<TopExceptionsEntryModel>))]
 [JsonSerializable(typeof(ManuallyLinkedModUsersModel))]
 [JsonSerializable(typeof(ManuallyLinkedUserModulesModel))]
+[JsonSerializable(typeof(ModsForModuleModel))]
 [JsonSerializable(typeof(ModuleId))]
 [JsonSerializable(typeof(NexusModsOAuthUrlModel))]
 [JsonSerializable(typeof(OverviewLinkedModsModel))]
