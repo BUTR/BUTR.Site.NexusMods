@@ -463,7 +463,7 @@ The worker build uses ES module output with code splitting disabled so the worke
 
 | Variable | Read in | Effect |
 | --- | --- | --- |
-| `VITE_BACKEND_ENDPOINT` | [config.ts](../src/frontend/src/lib/config.ts) | Backend base URL. Defaults to `https://sitenexusmods.butr.link/`. |
+| `VITE_BACKEND_ENDPOINT` | [config.ts](../src/frontend/src/lib/config.ts) | Backend base URL. Defaults to `https://sitenexusmods3.butr.link/`. |
 | `VITE_BASE` | [vite.config.ts](../src/frontend/vite.config.ts) | Vite `base`, which sets `BASE_URL` for the router base path and public asset URLs. Defaults to `/`. |
 | `VITE_ENABLE_DEMO` | [config.ts](../src/frontend/src/lib/config.ts), [http.ts](../src/frontend/src/api/http.ts) | Setting to `true` enables demo mode in a production build. |
 

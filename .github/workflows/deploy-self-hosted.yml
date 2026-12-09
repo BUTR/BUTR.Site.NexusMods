@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: "self-hosted-backend"
-      url: "https://sitenexusmods.butr.link"
+      url: "https://sitenexusmods3.butr.link"
     steps:
       - name: multiple command
         uses: appleboy/ssh-action@v1.2.5

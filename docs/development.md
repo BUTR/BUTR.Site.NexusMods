@@ -89,7 +89,7 @@ Health checks are mapped at `/health/live` and `/health/ready`, with `/health/re
    pnpm api:generate
    ```
 
-4. To target your local backend instead of `https://sitenexusmods.butr.link/`, set `VITE_BACKEND_ENDPOINT` in `.env.local` (for example, `http://localhost:5000/`).
+4. To target your local backend instead of `https://sitenexusmods3.butr.link/`, set `VITE_BACKEND_ENDPOINT` in `.env.local` (for example, `http://localhost:5000/`).
 5. Start the Vite dev server on `http://localhost:5173`:
 
    ```bash

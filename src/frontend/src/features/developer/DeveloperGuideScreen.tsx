@@ -119,7 +119,7 @@ Tenant: 1        # 1 = Bannerlord`}</Code>
           empty list means you are caught up.
         </p>
         <Code>{`curl -H "X-Api-Key: $KEY" -H "Tenant: 1" \\
-  "https://sitenexusmods.butr.link/api/v1/events?limit=50"`}</Code>
+  "https://sitenexusmods3.butr.link/api/v1/events?limit=50"`}</Code>
         <Code>{POLL_RESPONSE}</Code>
       </Section>
 
@@ -157,7 +157,7 @@ X-BUTR-Signature-256:  sha256=<hex HMAC-SHA256("{timestamp}.{body}", secret)>`}<
           tenant as headers:
         </p>
         <Code>{`claude mcp add --transport http butr \\
-  https://sitenexusmods.butr.link/mcp \\
+  https://sitenexusmods3.butr.link/mcp \\
   --header "X-Api-Key: $KEY" --header "Tenant: 1"`}</Code>
         <div className="font-medium text-tx1">Tools</div>
         <ul className="ml-4 list-disc">
