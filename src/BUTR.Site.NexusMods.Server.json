@@ -4085,6 +4085,52 @@
         ]
       }
     },
+    "/api/v1/quartz/Executing": {
+      "get": {
+        "tags": [
+          "Quartz"
+        ],
+        "summary": "The run instance ids executing now; an unfinished execution not listed here was interrupted.",
+        "description": "GET /api/v1/quartz/Executing",
+        "operationId": "Quartz_Executing",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModelOfListOfstring"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Tenant": [ ]
+          },
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/quartz/Jobs/Pause": {
       "post": {
         "tags": [
@@ -4319,6 +4365,13 @@
         "operationId": "QuartzJob_Paginated",
         "parameters": [
           {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/QuartzExecutionStatus"
+            }
+          },
+          {
             "name": "filters",
             "in": "query",
             "required": true,
@@ -4370,6 +4423,135 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResultModelOfPagingOfQuartzExecutionLogEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Tenant": [ ]
+          },
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/quartz-job/{logId}": {
+      "get": {
+        "tags": [
+          "QuartzJob"
+        ],
+        "description": "GET /api/v1/quartz-job/{logId}",
+        "operationId": "QuartzJob_Execution",
+        "parameters": [
+          {
+            "name": "logId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModelOfQuartzExecutionLogEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Tenant": [ ]
+          },
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/quartz-job/{logId}/Output": {
+      "get": {
+        "tags": [
+          "QuartzJob"
+        ],
+        "summary": "The run's log lines after after: read from its file while it runs, then from the stored copy.",
+        "description": "GET /api/v1/quartz-job/{logId}/Output",
+        "operationId": "QuartzJob_Output",
+        "parameters": [
+          {
+            "name": "logId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResultModelOfQuartzJobOutputModel"
                 }
               }
             }
@@ -8245,6 +8427,34 @@
           }
         }
       },
+      "ApiResultModelOfListOfstring": {
+        "required": [
+          "value",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProblemDetails"
+              }
+            ]
+          }
+        }
+      },
       "ApiResultModelOfListOfTopExceptionsEntryModel": {
         "required": [
           "value",
@@ -8806,6 +9016,64 @@
               },
               {
                 "$ref": "#/components/schemas/ProfileModel"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProblemDetails"
+              }
+            ]
+          }
+        }
+      },
+      "ApiResultModelOfQuartzExecutionLogEntity": {
+        "required": [
+          "value",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuartzExecutionLogEntity"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProblemDetails"
+              }
+            ]
+          }
+        }
+      },
+      "ApiResultModelOfQuartzJobOutputModel": {
+        "required": [
+          "value",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuartzJobOutputModel"
               }
             ]
           },
@@ -9802,6 +10070,41 @@
           "GitHub"
         ],
         "type": "string"
+      },
+      "JobRunLogLine": {
+        "required": [
+          "number",
+          "timestamp",
+          "level",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "JsonElement": { },
       "LinkedModByModuleModel": {
@@ -11077,6 +11380,15 @@
           }
         }
       },
+      "QuartzExecutionStatus": {
+        "enum": [
+          "Running",
+          "Succeeded",
+          "Failed",
+          "Interrupted"
+        ],
+        "type": "string"
+      },
       "QuartzJobModel": {
         "required": [
           "jobId",
@@ -11114,6 +11426,30 @@
           "state": {
             "type": "string",
             "description": "Running | Paused | Idle."
+          }
+        }
+      },
+      "QuartzJobOutputModel": {
+        "required": [
+          "lines",
+          "isLive",
+          "isTruncated"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobRunLogLine"
+            }
+          },
+          "isLive": {
+            "type": "boolean",
+            "description": "The run still writes its log: ask again with the last line number."
+          },
+          "isTruncated": {
+            "type": "boolean",
+            "description": "The run logged more than is kept."
           }
         }
       },

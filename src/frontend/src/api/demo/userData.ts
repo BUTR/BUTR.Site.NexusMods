@@ -477,12 +477,23 @@ export function seedQuartzJobs(): DemoQuartzJob[] {
   ];
 }
 
+// The demo's one live run: unfinished, and listed by /quartz/Executing.
+export const DEMO_RUNNING_RUN = 'demo-run-1';
+
 export function quartzExecutionLog(jobs: DemoQuartzJob[]) {
   const rows = [
-    { ok: true, retry: 0, err: null as string | null, ago: 0.2 },
-    { ok: true, retry: 2, err: null as string | null, ago: 0.45 },
-    { ok: false, retry: 3, err: 'Npgsql.NpgsqlException: Timeout during read attempt', ago: 1.1 },
-    { ok: true, retry: 0, err: null as string | null, ago: 2.4 },
+    { ok: null as boolean | null, retry: 0, err: null as string | null, ago: 0.002, manual: true },
+    { ok: true, retry: 0, err: null as string | null, ago: 0.2, manual: false },
+    { ok: true, retry: 2, err: null as string | null, ago: 0.45, manual: false },
+    {
+      ok: false,
+      retry: 3,
+      err: 'Npgsql.NpgsqlException: Timeout during read attempt',
+      ago: 1.1,
+      manual: false,
+    },
+    { ok: null as boolean | null, retry: 0, err: null as string | null, ago: 1.8, manual: false },
+    { ok: true, retry: 0, err: null as string | null, ago: 2.4, manual: true },
   ];
   return rows.map((r, i) => {
     const job = jobs[i % jobs.length];
@@ -493,23 +504,75 @@ export function quartzExecutionLog(jobs: DemoQuartzJob[]) {
       runInstanceId: `demo-run-${i + 1}`,
       jobName: name,
       jobGroup: group,
-      triggerName: `${name}Trigger`,
+      triggerName: r.manual ? `Manual:${name}:31179975:demo${i}` : `trigger-${name}-${group}`,
       triggerGroup: group,
       fireTimeUtc: daysAgoIso(r.ago),
       // NodaTime Duration in the "h:mm:ss.fff" form the client parses.
-      jobRunTime: `0:00:0${1 + (i % 8)}.${100 + i}`,
+      jobRunTime: r.ok === null ? '0:00:00' : `0:00:0${1 + (i % 8)}.${100 + i}`,
       scheduleFireTimeUtc: daysAgoIso(r.ago),
       retryCount: r.retry,
       isSuccess: r.ok,
-      isException: !r.ok,
+      isException: r.ok === false,
       isVetoed: false,
       errorMessage: r.err,
-      executionLogDetail: null,
+      executionLogDetail: r.err
+        ? {
+            executionDetails: null,
+            errorCode: -2147467259,
+            errorStackTrace: `Quartz.JobExecutionException: ${r.err}\n   at BUTR.Site.NexusMods.Server.Jobs.${name}.Execute(IJobExecutionContext context)`,
+            errorHelpLink: null,
+          }
+        : null,
       result: r.ok ? 'Completed' : null,
-      returnCode: r.ok ? '0' : '1',
+      returnCode: r.ok ? '0' : r.ok === false ? '1' : null,
       dateAddedUtc: daysAgoIso(r.ago),
     };
   });
+}
+
+const DEMO_LOG_MESSAGES = [
+  ['Information', 'Starting run'],
+  ['Information', 'Fetched 250 items from the provider'],
+  ['Debug', 'Batch 1 of 3 queued'],
+  ['Information', 'Processed batch 1 of 3'],
+  ['Warning', 'Item 48213 returned 429; retrying after 2s'],
+  ['Information', 'Processed batch 2 of 3'],
+  ['Information', 'Processed batch 3 of 3'],
+  ['Information', 'Run finished: 250 processed, 0 failed'],
+] as const;
+
+const demoStarted = Date.now();
+
+/** A finished run's log; the live run gains a line every second since the demo loaded. */
+export function quartzRunOutput(
+  run: { runInstanceId: string; isSuccess: boolean | null; fireTimeUtc: string; jobName: string },
+  after: number,
+) {
+  if (run.isSuccess === null && run.runInstanceId !== DEMO_RUNNING_RUN)
+    return { lines: [], isLive: false, isTruncated: false };
+
+  const live = run.runInstanceId === DEMO_RUNNING_RUN;
+  const count = live
+    ? Math.min(200, 3 + Math.floor((Date.now() - demoStarted) / 1000))
+    : DEMO_LOG_MESSAGES.length;
+  const start = Date.parse(run.fireTimeUtc);
+  const lines = Array.from({ length: count }, (_, i) => {
+    const [level, message] = live
+      ? i % 9 === 8
+        ? (['Warning', `Item ${48000 + i} returned 429; retrying after 2s`] as const)
+        : (['Information', `Processed item ${i + 1}`] as const)
+      : run.isSuccess === false && i === DEMO_LOG_MESSAGES.length - 1
+        ? (['Error', 'Npgsql.NpgsqlException: Timeout during read attempt'] as const)
+        : DEMO_LOG_MESSAGES[i];
+    return {
+      number: i + 1,
+      timestamp: new Date(start + i * 850).toISOString(),
+      level,
+      category: `BUTR.Site.NexusMods.Server.Jobs.${run.jobName}`,
+      message,
+    };
+  }).filter((l) => l.number > after);
+  return { lines, isLive: live, isTruncated: false };
 }
 
 interface DemoRoleGrant {

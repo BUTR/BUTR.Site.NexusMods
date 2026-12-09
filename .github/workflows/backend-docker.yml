@@ -20,15 +20,17 @@ permissions:
   packages: write
 
 jobs:
-  build-and-publish-docker:
+  # The image build has no .git, so the version is computed once here and passed in as a build argument.
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      semVer: ${{ steps.gitversion.outputs.semVer }}
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
-    # The image build has no .git, so the version is computed here and passed in as a build argument.
     - name: Install GitVersion
       uses: gittools/actions/gitversion/setup@v4
       with:
@@ -37,6 +39,35 @@ jobs:
     - name: Determine Version
       id: gitversion
       uses: gittools/actions/gitversion/execute@v4
+
+  # One job per image and architecture, each on a native runner: no cross toolchain, and the two architectures no
+  # longer share one runner's CPUs. Each pushes its image by digest; `merge` tags the multi-arch index.
+  build:
+    needs: version
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      matrix:
+        image:
+          - name: server
+            repository: ghcr.io/butr/sitenexusmods3
+            dockerfile: ./src/BUTR.Site.NexusMods.Server/Dockerfile
+            title: BUTR.Site.NexusMods.Server
+            description: Backend API of the BUTR Nexus Mods site
+          - name: parsing
+            repository: ghcr.io/butr/sitenexusmods3-parsing
+            dockerfile: ./src/BUTR.Site.NexusMods.Parsing.Service/Dockerfile
+            title: BUTR.Site.NexusMods.Parsing.Service
+            description: Downloads and parses untrusted mod files and crash reports for the BUTR Nexus Mods site backend
+        arch:
+          - name: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
       id: buildx
@@ -53,76 +84,95 @@ jobs:
       id: meta
       uses: docker/metadata-action@v6
       with:
-        images: ghcr.io/butr/sitenexusmods3
-        tags: |
-          type=raw,value=latest
-          type=sha,format=long
+        images: ${{ matrix.image.repository }}
         labels: |
-          org.opencontainers.image.title=BUTR.Site.NexusMods.Server
-          org.opencontainers.image.description=Backend API of the BUTR Nexus Mods site
-          org.opencontainers.image.version=${{ steps.gitversion.outputs.semVer }}
+          org.opencontainers.image.title=${{ matrix.image.title }}
+          org.opencontainers.image.description=${{ matrix.image.description }}
+          org.opencontainers.image.version=${{ needs.version.outputs.semVer }}
 
-    # No RUN step executes on the target platform, so arm64 needs no QEMU.
-    # Each image has its own cache scope; a shared one would be overwritten by the other build.
-    - name: Build and Push
+    # Each image and architecture has its own cache scope; a shared one would be overwritten by the other builds.
+    - name: Build and Push by Digest
       id: docker_build
       uses: docker/build-push-action@v7
       with:
         builder: ${{ steps.buildx.outputs.name }}
         context: ./
-        file: ./src/BUTR.Site.NexusMods.Server/Dockerfile
-        platforms: linux/amd64,linux/arm64
-        push: true
-        tags: ${{ steps.meta.outputs.tags }}
+        file: ${{ matrix.image.dockerfile }}
+        platforms: ${{ matrix.arch.platform }}
         labels: ${{ steps.meta.outputs.labels }}
+        outputs: type=image,name=${{ matrix.image.repository }},push-by-digest=true,name-canonical=true,push=true
         build-args: |
-          VERSION=${{ steps.gitversion.outputs.semVer }}
+          VERSION=${{ needs.version.outputs.semVer }}
           REVISION=${{ github.sha }}
         provenance: mode=max
         sbom: true
-        cache-from: type=gha,scope=server
-        cache-to: type=gha,scope=server,mode=max
+        cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+        cache-to: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }},mode=max
 
-    - name: Image digest
-      run: echo ${{ steps.docker_build.outputs.digest }}
+    - name: Export Digest
+      run: |
+        mkdir -p "${{ runner.temp }}/digests"
+        digest="${{ steps.docker_build.outputs.digest }}"
+        touch "${{ runner.temp }}/digests/${digest#sha256:}"
 
-    - name: Docker Metadata (parsing service)
-      id: meta_parsing
+    - name: Upload Digest
+      uses: actions/upload-artifact@v7
+      with:
+        name: digests-${{ matrix.image.name }}-${{ matrix.arch.name }}
+        path: ${{ runner.temp }}/digests/*
+        if-no-files-found: error
+        retention-days: 1
+
+  # Tags one multi-arch index per image from the per-architecture digests.
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image:
+          - name: server
+            repository: ghcr.io/butr/sitenexusmods3
+          - name: parsing
+            repository: ghcr.io/butr/sitenexusmods3-parsing
+    steps:
+    - name: Download Digests
+      uses: actions/download-artifact@v8
+      with:
+        pattern: digests-${{ matrix.image.name }}-*
+        merge-multiple: true
+        path: ${{ runner.temp }}/digests
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Login to Registry
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: BUTR
+        password: ${{ secrets.TOKEN_GPR }}
+
+    - name: Docker Metadata
+      id: meta
       uses: docker/metadata-action@v6
       with:
-        images: ghcr.io/butr/sitenexusmods3-parsing
+        images: ${{ matrix.image.repository }}
         tags: |
           type=raw,value=latest
           type=sha,format=long
-        labels: |
-          org.opencontainers.image.title=BUTR.Site.NexusMods.Parsing.Service
-          org.opencontainers.image.description=Downloads and parses untrusted mod files and crash reports for the BUTR Nexus Mods site backend
-          org.opencontainers.image.version=${{ steps.gitversion.outputs.semVer }}
 
-    - name: Build and Push (parsing service)
-      id: docker_build_parsing
-      uses: docker/build-push-action@v7
-      with:
-        builder: ${{ steps.buildx.outputs.name }}
-        context: ./
-        file: ./src/BUTR.Site.NexusMods.Parsing.Service/Dockerfile
-        platforms: linux/amd64,linux/arm64
-        push: true
-        tags: ${{ steps.meta_parsing.outputs.tags }}
-        labels: ${{ steps.meta_parsing.outputs.labels }}
-        build-args: |
-          VERSION=${{ steps.gitversion.outputs.semVer }}
-          REVISION=${{ github.sha }}
-        provenance: mode=max
-        sbom: true
-        cache-from: type=gha,scope=parsing
-        cache-to: type=gha,scope=parsing,mode=max
+    - name: Create Manifest List and Push
+      working-directory: ${{ runner.temp }}/digests
+      run: |
+        docker buildx imagetools create \
+          $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+          $(printf '${{ matrix.image.repository }}@sha256:%s ' *)
 
-    - name: Image digest (parsing service)
-      run: echo ${{ steps.docker_build_parsing.outputs.digest }}
+    - name: Inspect Image
+      run: docker buildx imagetools inspect ${{ matrix.image.repository }}:latest
 
   # Called directly: a repository_dispatch would run master's (v2) deploy workflow instead.
   deploy:
-    needs: build-and-publish-docker
+    needs: merge
     uses: ./.github/workflows/deploy-self-hosted.yml
     secrets: inherit

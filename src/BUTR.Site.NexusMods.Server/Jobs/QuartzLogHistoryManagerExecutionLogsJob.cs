@@ -35,10 +35,13 @@ internal sealed class QuartzLogHistoryManagerExecutionLogsJob : IJob
         var count = await unitOfWrite.RemoveWhereAsync(
             (QuartzExecutionLogEntity x) => x.TenantId == tenant && x.DateAddedUtc < cutoff,
             context.CancellationToken);
+        var outputs = await unitOfWrite.RemoveWhereAsync(
+            (QuartzExecutionOutputEntity x) => x.TenantId == tenant && x.DateAddedUtc < cutoff,
+            context.CancellationToken);
 
         await unitOfWrite.SaveChangesAsync(context.CancellationToken);
 
-        context.Result = $"Deleted {count} execution logs";
+        context.Result = $"Deleted {count} execution logs and {outputs} run outputs";
         context.SetIsSuccess(true);
     }
 }

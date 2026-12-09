@@ -8,6 +8,7 @@ using BUTR.Site.NexusMods.Domain.Services;
 using BUTR.Site.NexusMods.Server.ApiResults;
 using BUTR.Site.NexusMods.Server.Authentication;
 using BUTR.Site.NexusMods.Server.Extensions;
+using BUTR.Site.NexusMods.Server.Services;
 using BUTR.Site.NexusMods.Server.Tenant;
 
 using Microsoft.AspNetCore.Mvc;
@@ -49,13 +50,15 @@ public sealed class QuartzController : ApiControllerBase
     private readonly ITenantContextAccessor _tenantContextAccessor;
     private readonly IQueryDispatcher _queryDispatcher;
     private readonly ICurrentUserService _currentUserService;
+    private readonly QuartzRunLogs _runLogs;
 
-    public QuartzController(ISchedulerFactory schedulerFactory, ITenantContextAccessor tenantContextAccessor, IQueryDispatcher queryDispatcher, ICurrentUserService currentUserService)
+    public QuartzController(ISchedulerFactory schedulerFactory, ITenantContextAccessor tenantContextAccessor, IQueryDispatcher queryDispatcher, ICurrentUserService currentUserService, QuartzRunLogs runLogs)
     {
         _schedulerFactory = schedulerFactory;
         _tenantContextAccessor = tenantContextAccessor;
         _queryDispatcher = queryDispatcher;
         _currentUserService = currentUserService;
+        _runLogs = runLogs;
     }
 
     private static string GlobalGroup => TenantId.None.Value.ToString(CultureInfo.InvariantCulture);
@@ -123,6 +126,19 @@ public sealed class QuartzController : ApiControllerBase
         }
 
         return ApiOk<List<QuartzJobModel>?>(models);
+    }
+
+    /// <summary>The run instance ids executing now; an unfinished execution not listed here was interrupted.</summary>
+    [HttpGet("Executing")]
+    public ApiResult<List<string>?> Executing()
+    {
+        var tenant = _tenantContextAccessor.Current;
+        var includeGlobal = _currentUserService.IsSuperAdmin;
+        var runs = _runLogs.Runs
+            .Where(x => x.TenantId == tenant || (includeGlobal && x.TenantId == TenantId.None))
+            .Select(x => x.RunInstanceId)
+            .ToList();
+        return ApiOk<List<string>?>(runs);
     }
 
     [HttpPost("Jobs/Pause")]

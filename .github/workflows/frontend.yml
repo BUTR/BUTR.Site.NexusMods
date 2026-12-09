@@ -5,9 +5,9 @@ on:
     branches:
       - v3
     paths:
-      - '.github/workflows/frontend.yml'
-      - 'src/frontend/**'
-      - 'src/BUTR.Site.NexusMods.Server.json'
+      - ".github/workflows/frontend.yml"
+      - "src/frontend/**"
+      - "src/BUTR.Site.NexusMods.Server.json"
   workflow_dispatch:
 
 # deployments: write lets the Cloudflare step record a GitHub deployment.
@@ -22,9 +22,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    environment:
-      name: "cloudflare-frontend"
-      url: "https://dashboard.butr.link"
     defaults:
       run:
         working-directory: src/frontend
@@ -76,11 +73,32 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: src/frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: "cloudflare-frontend"
+      url: "https://dashboard.butr.link"
+    steps:
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
+
       # Served from the domain root. With no top-level 404.html, Cloudflare Pages serves index.html for deep links.
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy src/frontend/dist --project-name=sitenexusmods --branch=${{ github.ref_name }}
+          command: pages deploy dist --project-name=sitenexusmods --branch=${{ github.ref_name }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}

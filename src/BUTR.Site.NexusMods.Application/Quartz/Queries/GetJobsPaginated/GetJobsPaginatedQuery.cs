@@ -4,4 +4,16 @@ using BUTR.Site.NexusMods.Querying.Paging;
 
 namespace BUTR.Site.NexusMods.Application.Quartz.Queries.GetJobsPaginated;
 
-public sealed record GetJobsPaginatedQuery : PagingQuery<QuartzExecutionLogEntity>;
+public enum QuartzExecutionStatus
+{
+    Running,
+    Succeeded,
+    Failed,
+    /// <summary>Never finished: the process running it stopped.</summary>
+    Interrupted,
+}
+
+public sealed record GetJobsPaginatedQuery : PagingQuery<QuartzExecutionLogEntity>
+{
+    public QuartzExecutionStatus? Status { get; init; }
+}

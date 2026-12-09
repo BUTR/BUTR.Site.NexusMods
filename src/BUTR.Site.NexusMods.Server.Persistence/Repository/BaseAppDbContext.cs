@@ -66,6 +66,7 @@ public class BaseAppDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<ModuleEntity> Modules { get; set; } = null!;
 
     public DbSet<QuartzExecutionLogEntity> QuartzExecutionLogs { get; set; } = null!;
+    public DbSet<QuartzExecutionOutputEntity> QuartzExecutionOutputs { get; set; } = null!;
 
     public DbSet<StatisticsTopExceptionsTypeEntity> StatisticsTopExceptionsTypes { get; set; } = null!;
     public DbSet<StatisticsCrashScoreInvolvedEntity> StatisticsCrashScoreInvolveds { get; set; } = null!;

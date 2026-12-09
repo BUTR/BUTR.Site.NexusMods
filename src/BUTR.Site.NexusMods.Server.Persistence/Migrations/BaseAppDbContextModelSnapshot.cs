@@ -20,7 +20,7 @@ namespace BUTR.Site.NexusMods.Server.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("Npgsql:CollationDefinition:natural", "und-u-kn-true,und-u-kn-true,icu,True")
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1809,6 +1809,46 @@ namespace BUTR.Site.NexusMods.Server.Persistence.Migrations
                     b.HasIndex("TenantId", "JobName", "FireTimeUtc");
 
                     b.ToTable("quartz_log", "quartz");
+                });
+
+            modelBuilder.Entity("BUTR.Site.NexusMods.Domain.Entities.QuartzExecutionOutputEntity", b =>
+                {
+                    b.Property<string>("RunInstanceId")
+                        .HasColumnType("text")
+                        .HasColumnName("run_instance_id");
+
+                    b.Property<Instant>("FireTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fire_time_utc");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<Instant>("DateAddedUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("date_added_utc")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("IsTruncated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_truncated");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_count");
+
+                    b.Property<byte>("TenantId")
+                        .HasColumnType("smallint")
+                        .HasColumnName("tenant");
+
+                    b.HasKey("RunInstanceId", "FireTimeUtc");
+
+                    b.HasIndex("DateAddedUtc");
+
+                    b.ToTable("quartz_output", "quartz");
                 });
 
             modelBuilder.Entity("BUTR.Site.NexusMods.Domain.Entities.StatisticsCrashReportsPerDayEntity", b =>

@@ -276,6 +276,8 @@ try
 
     builder.Services.AddQuartz(opt =>
     {
+        opt.UseJobFactory<LogCapturingJobFactory>();
+
         opt.AddJobListener<IQuartzEventProviderService>(sp => sp.GetRequiredService<IQuartzEventProviderService>());
         opt.AddTriggerListener<IQuartzEventProviderService>(sp => sp.GetRequiredService<IQuartzEventProviderService>());
 
@@ -303,6 +305,8 @@ try
         opt.AddJob<CrashReportsPerDayAnalyzerJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
         opt.AddJob<CrashReportSearchReconciliationJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
         opt.AddJob<QuartzLogHistoryManagerExecutionLogsJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
+        // Global jobs log under TenantId.None, which the per-tenant instances do not clean.
+        opt.AddGlobalJob<QuartzLogHistoryManagerExecutionLogsJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
         opt.AddJob<NexusModsModFileUpdatesProcessorJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
         opt.AddJob<SteamWorkshopItemUpdatesProcessorJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(00)).InTimeZone(TimeZoneInfo.Utc));
         opt.AddGlobalJob<IntegrationHealthJob>(CronScheduleBuilder.CronSchedule(AtEveryDay(03)).InTimeZone(TimeZoneInfo.Utc));

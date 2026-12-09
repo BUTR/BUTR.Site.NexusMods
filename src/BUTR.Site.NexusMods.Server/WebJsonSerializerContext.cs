@@ -69,6 +69,8 @@ namespace BUTR.Site.NexusMods.Server;
 [JsonSerializable(typeof(Paging<UserCrashReportModel>))]
 [JsonSerializable(typeof(ProfileModel))]
 [JsonSerializable(typeof(QuartzExecutionLogEntity))]
+[JsonSerializable(typeof(BUTR.Site.NexusMods.Server.Controllers.QuartzJobOutputModel))]
+[JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(RawNexusModsModModel))]
 [JsonSerializable(typeof(RemoveModFromModuleCommand))]
 [JsonSerializable(typeof(SetUserRoleCommand))]

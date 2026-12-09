@@ -15,6 +15,8 @@ import { sortGameVersions } from '@/features/crashReports/logic';
 import {
   directoryUsers,
   quartzExecutionLog,
+  quartzRunOutput,
+  DEMO_RUNNING_RUN,
   seedManualLinks,
   seedQuartzJobs,
   seedRoleGrants,
@@ -743,8 +745,30 @@ export function resolveDemoRequest(path: string, init: RequestInit): Envelope {
   }
 
   if (p === '/api/v1/quartz/Jobs') return ok(quartzJobs);
-  if (p === '/api/v1/quartz-job/paginated')
-    return ok(paginate(quartzExecutionLog(quartzJobs), page, pageSize));
+  if (p === '/api/v1/quartz/Executing') return ok([DEMO_RUNNING_RUN]);
+  if (p === '/api/v1/quartz-job/paginated') {
+    const job = /JobName==([^,]+)/.exec(q.get('filters') ?? '')?.[1];
+    const status = q.get('status');
+    const statusOf = (r: { isSuccess: boolean | null; runInstanceId: string }) =>
+      r.isSuccess === true
+        ? 'Succeeded'
+        : r.isSuccess === false
+          ? 'Failed'
+          : r.runInstanceId === DEMO_RUNNING_RUN
+            ? 'Running'
+            : 'Interrupted';
+    const rows = quartzExecutionLog(quartzJobs).filter(
+      // Demo job ids carry a "group." prefix; execution rows hold the bare job name.
+      (r) => (!job || r.jobName === job.split('.').pop()) && (!status || statusOf(r) === status),
+    );
+    return ok(paginate(rows, page, pageSize));
+  }
+  const execution = /^\/api\/v1\/quartz-job\/(\d+)(\/Output)?$/.exec(p);
+  if (execution) {
+    const row = quartzExecutionLog(quartzJobs).find((r) => r.logId === Number(execution[1]));
+    if (!row) return ok(null);
+    return ok(execution[2] ? quartzRunOutput(row, Number(q.get('after') ?? 0)) : row);
+  }
   // All three job commands identify the job by the `job-id` query param and send no body.
   if (
     (p === '/api/v1/quartz/Jobs/Pause' || p === '/api/v1/quartz/Jobs/Resume') &&
