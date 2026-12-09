@@ -323,7 +323,6 @@ try
         opt.AddJob<NexusModsModFileSampleProcessorJob>();
         opt.AddJob<SteamWorkshopItemSampleProcessorJob>();
         opt.AddJob<SteamWorkshopItemReprocessorJob>();
-        opt.AddJob<CrashReportLegacyExceptionCleanupJob>();
 
         // At startup: recovers GitHub webhook inbox rows whose inline processing failed or was interrupted.
         opt.AddGlobalJobAtStartup<GitHubWebhookEventSweepJob>();

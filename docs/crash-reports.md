@@ -62,7 +62,7 @@ flowchart TD
 [CrashReportBatchedHandler.cs](../src/BUTR.Site.NexusMods.Application/CrashReport/Services/CrashReportBatchedHandler.cs) processes each batch in three stages:
 
 1. **Filter (`FilterCrashReportsAsync`)**: Deduplicates crash report ids within the batch and queries existing report ids, file links, and processed-file rows. A report is downloaded only when its id is not in the database and its file is not terminal (`CrashReportProcessedFileEntity.IsRetryDue` returns true). This stage also prepares new file links and marks a file as a duplicate when the database already links its report id to another file.
-2. **Download and parse (`DownloadAndParseCrashReportAsync`)**: Runs in `Parallel.ForEachAsync` with parallelism capped at half the processor count (minimum 1). Before parsing, it builds the report URL (`{Endpoint}/{fileId}` for Bannerlord; `{Endpoint}/{tenant}/{fileId}` for other tenants). Version 12 and older download HTML, while newer versions download JSON. The handler submits the raw content to `IParsingClient.ParseCrashReportAsync` as ingest work and maps the response with `CrashReportParseResults.ToEntity`. NUL cleanup runs on the parsing side (see [Parsing](#parsing-in-the-parsing-service)).
+2. **Download and parse (`DownloadAndParseCrashReportAsync`)**: Runs in `Parallel.ForEachAsync` with parallelism capped at half the processor count (minimum 1). Before parsing, it builds the report URL (`{Endpoint}/{fileId}` for Bannerlord; `{Endpoint}/{tenant}/{fileId}` for other tenants). Newer versions download JSON. Version 12 and older try the JSON first and fall back to the HTML: since 2026-11-24 the crash reporter converts legacy uploads to JSON and serves an HTML rendered from that JSON, in a layout (`Stacktrace:` instead of `CallStack:`, a different module list) from which the legacy HTML parser reads no call stack and one module. Older legacy reports have only their original HTML, so their JSON request returns 404. The handler submits the raw content to `IParsingClient.ParseCrashReportAsync` as ingest work and maps the response with `CrashReportParseResults.ToEntity`. NUL cleanup runs on the parsing side (see [Parsing](#parsing-in-the-parsing-service)).
 3. **Persist (`WriteCrashReportsToDatabaseAsync`)**: Writes reports, metadata, file links, modules, exceptions, new links, and processed-file rows in a single transaction using `AddOrIgnoreRangeAsync`. It updates existing processed-file rows with `AddOrUpdateAsync`, deletes processed-file rows for files that succeeded, and deduplicates module manifests sharing a `ManifestHash` to one shared instance so each manifest is written once per batch.
 
 The small batch size, parallelism cap, and 8 MiB download cap bound per-run load. The Quartz job enforces a 100-minute timeout and `[DisallowConcurrentExecution]`.
@@ -119,7 +119,7 @@ Callers send `POST /parse/crash-report?version=N` with the raw UTF-8 report as t
 
 | Version | Parser | Input |
 | --- | --- | --- |
-| 12 and older | `CrashReportV14.ParseLegacyHtml` | HTML, through `CrashReportParser.ParseLegacyHtml` of the parser package, after `LegacyHtmlGuard` |
+| 12 and older | `CrashReportV14.ParseLegacyHtml` | HTML, through `CrashReportParser.ParseLegacyHtml` of the parser package, after `LegacyHtmlGuard`; or, when the content is a JSON object, the crash reporter's converted JSON read with the v14 model, its exception text cleaned as in [Legacy HTML exception text](#legacy-html-exception-text) |
 | 13 | `CrashReportV13.ParseJson` | JSON |
 | 14 | `CrashReportV14.ParseJson` | JSON |
 | Other | none | `UnhandledVersion` |
@@ -148,7 +148,7 @@ Two steps give legacy reports the plain-text format of JSON reports:
 1. [LegacyHtmlExceptionMarkup.cs](../src/BUTR.Site.NexusMods.Server.CrashReport.v14/LegacyHtmlExceptionMarkup.cs) escapes every `<` in the exception section that does not start a `<br>`, `<ol>` or `<li>` tag before parsing, so generics stay text with their case.
 2. [LegacyHtmlExceptionText.cs](../src/BUTR.Site.NexusMods.Parsing/CrashReports/LegacyHtmlExceptionText.cs) removes the list markup, closing tags and empty attribute values from each exception's type, message and call stack, then decodes entities.
 
-Reports stored before this still hold the old text. The manual `CrashReportLegacyExceptionCleanupJob` runs step 2 over the stored legacy reports (version 12 and older) of `crash_report` and `crash_report_search`, in batches of 500 by id. It can run more than once. Case and the original type names of multi-argument generics cannot be recovered, so those reports keep lowercased generics (`MbEvent<t>`, `Dictionary<hero, int>`). The fingerprint normalisation drops generics, so the clean-up does not change any fingerprint.
+Reports stored before this were cleaned once with step 2, in a one-off job since removed. Case and the original type names of multi-argument generics could not be recovered, so those reports keep lowercased generics (`MbEvent<t>`, `Dictionary<hero, int>`). The fingerprint normalisation drops generics, so the clean-up changed no fingerprint.
 
 ### File formats and the v13 and v14 projects
 

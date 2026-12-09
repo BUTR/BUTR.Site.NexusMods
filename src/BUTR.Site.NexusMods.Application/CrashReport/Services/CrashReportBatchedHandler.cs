@@ -276,8 +276,10 @@ internal sealed class CrashReportBatchedHandler : ICrashReportBatchedHandler
         byte[]? content;
         try
         {
+            // Since late 2026 the crash reporter converts legacy uploads to JSON and renders their HTML from it in a layout
+            // the legacy HTML parser cannot read; older legacy reports have only the original HTML.
             content = version <= 12
-                ? await _client.GetCrashReportAsync(tenant, fileId, ct)
+                ? await _client.GetCrashReportJsonAsync(tenant, fileId, ct) ?? await _client.GetCrashReportAsync(tenant, fileId, ct)
                 : await _client.GetCrashReportJsonAsync(tenant, fileId, ct);
         }
         catch (Exception e)

@@ -69,7 +69,7 @@ public sealed partial class CrashReportSearchEntity : ITenantEntity
 
     public required ExceptionTypeId LastExceptionTypeId { get; init; }
 
-    public required string Exception { get; set; }
+    public required string Exception { get; init; }
 
     public required string Fingerprint { get; set; }
 

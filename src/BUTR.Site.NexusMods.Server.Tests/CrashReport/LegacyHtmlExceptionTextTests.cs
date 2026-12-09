@@ -1,19 +1,6 @@
-using BUTR.Site.NexusMods.Application.CrashReport.Commands.CleanLegacyCrashReportExceptions;
-using BUTR.Site.NexusMods.Domain.Entities;
 using BUTR.Site.NexusMods.Domain.Helpers;
 using BUTR.Site.NexusMods.Domain.Primitives;
 using BUTR.Site.NexusMods.Parsing.CrashReports;
-using BUTR.Site.NexusMods.Server.Persistence;
-using BUTR.Site.NexusMods.Server.Persistence.Repository;
-using BUTR.Site.NexusMods.Server.Persistence.Services;
-using BUTR.Site.NexusMods.Domain.Services;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
-using Moq;
-
-using Npgsql;
 
 namespace BUTR.Site.NexusMods.Server.Tests.CrashReport;
 
@@ -96,36 +83,5 @@ CallStack:
         Assert.DoesNotContain("</", text);
         Assert.DoesNotContain("<ol>", text);
         Assert.DoesNotContain("&lt;", text);
-    }
-
-    [Fact]
-    public void LegacyBatch_IsTranslated()
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton(Mock.Of<ITenantContextAccessor>());
-        services.AddSingleton<INpgsqlDataSourceProvider, FakeNpgsqlDataSourceProvider>();
-        services.AddPersistence();
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        using var context = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContextRead>>().CreateDbContext();
-        context.CurrentTenant = TenantId.Bannerlord;
-
-        var sql = CleanLegacyCrashReportExceptionsCommandHandler.LegacyBatch(context.Set<CrashReportEntity>(), Guid.NewGuid(), 500).ToQueryString();
-
-        Assert.Contains("c.version::smallint <= 12", sql, StringComparison.Ordinal);
-        Assert.Contains("c.id::uuid > @after", sql, StringComparison.Ordinal);
-        Assert.Contains("ORDER BY c.id", sql, StringComparison.Ordinal);
-    }
-
-    private sealed class FakeNpgsqlDataSourceProvider : INpgsqlDataSourceProvider, IDisposable
-    {
-        private readonly NpgsqlDataSource _dataSource = new NpgsqlDataSourceBuilder("Host=localhost;Database=test;Username=test;Password=test")
-            .UseNodaTime()
-            .Build();
-
-        public NpgsqlDataSource WriteDataSource() => _dataSource;
-        public NpgsqlDataSource ReadDataSource() => _dataSource;
-        public void Dispose() => _dataSource.Dispose();
     }
 }

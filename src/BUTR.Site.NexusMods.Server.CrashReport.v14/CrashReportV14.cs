@@ -66,9 +66,56 @@ CallStack:
 
     private static readonly JsonTypeInfo<StoredReport> ReportType = (JsonTypeInfo<StoredReport>) JsonOptions.GetTypeInfo(typeof(StoredReport));
 
-    /// <summary>Parses an untrusted legacy HTML report (version 12 and older) into plain data; whatever goes wrong is the report's failure.</summary>
+    /// <summary>
+    /// Parses an untrusted legacy report (version 12 and older) into plain data: the HTML report, or the JSON the crash
+    /// reporter has served for newer legacy uploads since late 2026. Whatever goes wrong is the report's failure.
+    /// </summary>
     public static CrashReportParseResponse ParseLegacyHtml(byte version, ReadOnlyMemory<byte> utf8, CancellationToken ct) =>
-        ParseLegacyHtml(version, utf8, storedPartsOnly: true, ct);
+        JsonStart(utf8.Span) is var start and >= 0
+            ? ParseConvertedLegacyJson(utf8[start..], ct)
+            : ParseLegacyHtml(version, utf8, storedPartsOnly: true, ct);
+
+    /// <summary>Where a JSON object starts after a byte order mark and whitespace; -1 when the content is not one.</summary>
+    private static int JsonStart(ReadOnlySpan<byte> utf8)
+    {
+        var start = utf8.StartsWith("\uFEFF"u8) ? 3 : 0;
+        start += utf8[start..].Length - utf8[start..].TrimStart(" \t\r\n"u8).Length;
+        return start < utf8.Length && utf8[start] == (byte) '{' ? start : -1;
+    }
+
+    /// <summary>
+    /// The crash reporter converts a legacy upload with the same legacy HTML parser, so the JSON keeps that parser's
+    /// markup in the exception text; its version field stays the legacy one.
+    /// </summary>
+    private static CrashReportParseResponse ParseConvertedLegacyJson(ReadOnlyMemory<byte> utf8, CancellationToken ct)
+    {
+        StoredReport? report;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            report = JsonSerializer.Deserialize(utf8.Span, ReportType);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            return CrashReportParseResponse.Failed(ParseErrors.From(e));
+        }
+
+        if (report is null)
+            return CrashReportParseResponse.Failed("The report is JSON null.");
+
+        CleanLegacyExceptionText(report.Exception);
+        return FromModel(report, ct);
+    }
+
+    private static void CleanLegacyExceptionText(ExceptionModel? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            current.Type = LegacyHtmlExceptionText.Clean(current.Type);
+            current.Message = LegacyHtmlExceptionText.Clean(current.Message);
+            current.CallStack = LegacyHtmlExceptionText.Clean(current.CallStack);
+        }
+    }
 
     internal static CrashReportParseResponse ParseLegacyHtml(byte version, ReadOnlyMemory<byte> utf8, bool storedPartsOnly, CancellationToken ct)
     {
@@ -94,12 +141,7 @@ CallStack:
         if (report is null)
             return CrashReportParseResponse.Failed("The parser returned no report.");
 
-        for (var current = report.Exception; current is not null; current = current.InnerException)
-        {
-            current.Type = LegacyHtmlExceptionText.Clean(current.Type);
-            current.Message = LegacyHtmlExceptionText.Clean(current.Message);
-            current.CallStack = LegacyHtmlExceptionText.Clean(current.CallStack);
-        }
+        CleanLegacyExceptionText(report.Exception);
 
         return FromModel(new StoredReport
         {

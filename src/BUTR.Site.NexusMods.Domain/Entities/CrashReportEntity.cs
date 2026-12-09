@@ -54,7 +54,7 @@ public sealed partial class CrashReportEntity : TenantWithEvents
 
     public required GameVersion GameVersion { get; init; }
 
-    public required string Exception { get; set; }
+    public required string Exception { get; init; }
 
     public required CrashReportUrl Url { get; init; }
 
