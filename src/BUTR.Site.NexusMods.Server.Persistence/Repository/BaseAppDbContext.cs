@@ -135,6 +135,28 @@ public class BaseAppDbContext : DbContext, IDataProtectionKeyContext
             .HasDbFunction(() => PostgresWindowFunctions.CountOverAll())
             .HasTranslation(_ => new SqlFragmentExpression("(count(*) OVER ())::int", typeof(int), intTypeMapping));
 
+        // PostgreSQL's '.' matches newlines, so the greedy '.*' reaches the last "Message: " line. substring is null when
+        // nothing matches, whatever its input, so it does not just propagate its arguments' nullability.
+        var textTypeMapping = this.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(string))!;
+        modelBuilder
+            .HasDbFunction(typeof(CrashReportSqlFunctions).GetMethod(nameof(CrashReportSqlFunctions.InnermostExceptionMessage))!)
+            .HasTranslation(args => new SqlFunctionExpression(
+                "left",
+                [
+                    new SqlFunctionExpression(
+                        "substring",
+                        [args[0], new SqlConstantExpression(".*\\nMessage: ([^\\r\\n]*)", typeof(string), textTypeMapping)],
+                        nullable: true,
+                        argumentsPropagateNullability: [false, false],
+                        typeof(string),
+                        textTypeMapping),
+                    args[1],
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [true, false],
+                typeof(string),
+                textTypeMapping));
+
         modelBuilder.HasCollation(
             name: "natural",
             locale: "und-u-kn-true",   // language-neutral + numeric ordering; NaturalStringComparer mirrors it in C#

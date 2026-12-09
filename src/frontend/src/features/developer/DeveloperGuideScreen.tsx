@@ -173,6 +173,12 @@ X-BUTR-Signature-256:  sha256=<hex HMAC-SHA256("{timestamp}.{body}", secret)>`}<
             status.
           </li>
           <li>
+            <Inline>get_fingerprint_breakdown</Inline> — what varies between a group's reports over
+            all time: game versions, involved module versions with first and last seen, modules
+            loaded in every report, messages and reports per week. Messages are in the player's
+            language, so one crash can show several.
+          </li>
+          <li>
             <Inline>resolve_fingerprint</Inline> — set a group's triage status and comment.
           </li>
           <li>

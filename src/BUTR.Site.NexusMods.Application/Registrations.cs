@@ -79,6 +79,7 @@ public static class RegistrationExtensions
         services.ConfigureServices_BUTR_Site_NexusMods_Application();
 
         services.AddKeyedScoped<ICrashReportDiagnosticService, BannerlordCrashReportDiagnosticService>(TenantId.Bannerlord);
+        services.AddKeyedSingleton<ICrashReportModuleCatalog, BannerlordCrashReportModuleCatalog>(TenantId.Bannerlord);
 
         services.AddHttpClient(string.Empty).ConfigureHttpClient((_, client) =>
         {

@@ -1,6 +1,7 @@
 using BUTR.Site.NexusMods.Application.CrashReport.Commands.ResolveCrashReportGroup;
 using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsGrouped;
 using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPaginated;
+using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetFingerprintBreakdown;
 using BUTR.Site.NexusMods.Application.Dispatch;
 using BUTR.Site.NexusMods.Application.Eventing.Queries.GetEventsSince;
 using BUTR.Site.NexusMods.Application.Mod.Queries.GetModsForModule;
@@ -115,6 +116,27 @@ public sealed class CrashTriageTools(
 
         var group = result.Value?.Items is { Length: > 0 } items ? items[0] : null;
         return group is null ? Error("No such fingerprint is visible to you.") : Serialize(group);
+    }
+
+    [McpServerTool(Name = "get_fingerprint_breakdown"), Description(
+        "Returns what varies and what does not between the reports of one fingerprint group, over all time: report " +
+        "count, first and last seen, reports per week for the last 12 weeks (oldest first), game versions with counts, " +
+        "involved modules with counts and, per version, count, first seen and last seen (a version's lastSeen answers " +
+        "whether the crash stopped after an update), non-official modules loaded in every report (commonModules), " +
+        "the innermost exception messages with counts, and the 5 newest reports. Every list holds at most 20 " +
+        "entries, most frequent first, and says how many were left out. commonModules looks at the newest 500 reports; " +
+        "basedOnReports says how many it used. Messages are in the player's language, so one crash can show several " +
+        "texts: do not read different messages as different crashes. Heavier than get_fingerprint_summary; call it for " +
+        "one group at a time.")]
+    public async Task<string> GetFingerprintBreakdown(
+        [Description("The fingerprint (crash signature) to break down.")] string fingerprint,
+        CancellationToken ct = default)
+    {
+        if (RequireTenant() is { } error) return error;
+        if (string.IsNullOrWhiteSpace(fingerprint)) return Error("fingerprint is required.");
+
+        var result = await queryDispatcher.QueryAsync(new GetFingerprintBreakdownQuery(fingerprint.Trim()), ct);
+        return result.IsSuccess ? Serialize(result.Value) : Error(result.Error.Message);
     }
 
     [McpServerTool(Name = "resolve_fingerprint"), Description(
