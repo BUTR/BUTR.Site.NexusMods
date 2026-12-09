@@ -20,31 +20,62 @@ public static class CrashReportFingerprint
 
     private const string InnerExceptionMarker = "Inner Exception information";
 
-    public static string Compute(ExceptionTypeId innermostExceptionTypeId, string? exceptionText)
+    // Patching infrastructure: when the innermost exception stops in here, the patching mod is further out.
+    private static readonly string[] PatchingLibraryPrefixes = ["HarmonyLib.", "MonoMod."];
+
+    /// <param name="url">The report's public URL; a report without frames is keyed by the public id at its end.</param>
+    public static string Compute(ExceptionTypeId innermostExceptionTypeId, string? exceptionText, string url)
     {
-        var parts = new List<string>(FrameCount + 1) { (string) innermostExceptionTypeId };
-        parts.AddRange(InnermostFrames(exceptionText ?? string.Empty).Take(FrameCount));
+        var frames = KeyFrames(exceptionText ?? string.Empty).ToList();
+        var parts = new List<string>(frames.Count + 1) { (string) innermostExceptionTypeId };
+        if (frames.Count > 0)
+            parts.AddRange(frames);
+        else
+            parts.Add($"report:{PublicReportId(url)}");
 
         var hash = XxHash64.HashToUInt64(Encoding.UTF8.GetBytes(string.Join('\n', parts)));
         return CrockfordBase32.Encode(hash);
     }
 
-    /// <summary>The normalised frames of the innermost exception, which the stored text lists last.</summary>
-    public static IEnumerable<string> InnermostFrames(string exceptionText)
+    /// <summary>
+    /// The first <see cref="FrameCount"/> normalised frames of the innermost exception. When none of them is outside a
+    /// patching library, the first such frame of the enclosing exceptions (innermost first) is appended.
+    /// </summary>
+    public static IEnumerable<string> KeyFrames(string exceptionText)
     {
-        var markerIndex = exceptionText.LastIndexOf(InnerExceptionMarker, StringComparison.Ordinal);
-        var innermost = markerIndex < 0 ? exceptionText : exceptionText[(markerIndex + InnerExceptionMarker.Length)..];
+        // Outermost first, as the stored text lists them.
+        var exceptions = exceptionText.Split(InnerExceptionMarker);
+        var innermost = Frames(exceptions[^1]).Take(FrameCount).ToList();
+        if (innermost.Any(f => !IsPatchingLibraryFrame(f)))
+            return innermost;
 
-        return innermost
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(l => l.StartsWith("at ", StringComparison.Ordinal))
-            .Select(NormaliseFrame)
-            .Where(f => f.Length > 0);
+        var enclosing = Enumerable.Reverse(exceptions[..^1])
+            .SelectMany(Frames)
+            .FirstOrDefault(f => !IsPatchingLibraryFrame(f));
+        return enclosing is null ? innermost : innermost.Append(enclosing);
+    }
+
+    private static IEnumerable<string> Frames(string exception) => exception
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(l => l.StartsWith("at ", StringComparison.Ordinal))
+        .Select(NormaliseFrame)
+        .Where(f => f.Length > 0);
+
+    private static bool IsPatchingLibraryFrame(string frame) =>
+        PatchingLibraryPrefixes.Any(p => frame.StartsWith(p, StringComparison.Ordinal));
+
+    /// <summary>The id at the end of the report's public URL.</summary>
+    public static string PublicReportId(string url)
+    {
+        var path = url.AsSpan().TrimEnd('/');
+        return path[(path.LastIndexOf('/') + 1)..].ToString();
     }
 
     /// <summary>
     /// <c>at void Ns.Type&lt;T&gt;.Method_Patch1(Arg a) in file.cs:line 5</c> becomes <c>Ns.Type.Method</c>: parameters,
     /// file suffix, generic arguments (and legacy HTML tags), the Harmony patch suffix and the return type are dropped.
+    /// A compiler-generated name keeps its bracketed part and kind letter without the ordinal: <c>&lt;Method&gt;b__12_0</c>
+    /// becomes <c>&lt;method&gt;b</c>.
     /// </summary>
     public static string NormaliseFrame(string line)
     {
@@ -52,17 +83,48 @@ public static class CrashReportFingerprint
         // Legacy HTML reports can store compiler-generated names escaped, as &lt;Method&gt;b__0.
         var head = WebUtility.HtmlDecode(parenIndex < 0 ? line : line[..parenIndex]);
 
-        var withoutGenerics = new StringBuilder(head.Length);
-        var depth = 0;
-        foreach (var c in head)
+        var name = new StringBuilder(head.Length);
+        for (var i = 0; i < head.Length; i++)
         {
-            if (c == '<') depth++;
-            else if (c == '>' && depth > 0) depth--;
-            else if (depth == 0) withoutGenerics.Append(c);
+            if (head[i] != '<')
+            {
+                name.Append(head[i]);
+                continue;
+            }
+
+            var close = MatchingClose(head, i);
+            if (close < 0) break;
+
+            if (i > 0 && head[i - 1] is not ('.' or '+' or ' '))
+            {
+                // Generic arguments, or a legacy HTML tag.
+                i = close;
+                continue;
+            }
+
+            // Lowercased because the legacy HTML parser lowercased these as tags.
+            name.Append(head.AsSpan(i, close - i + 1).ToString().ToLowerInvariant());
+            var next = close + 1;
+            if (next < head.Length && char.IsAsciiLetter(head[next]))
+                name.Append(head[next++]);
+            while (next < head.Length && head[next] is not ('.' or '+' or ' '))
+                next++;
+            i = next - 1;
         }
 
-        var text = withoutGenerics.ToString().TrimEnd();
+        var text = name.ToString().TrimEnd();
         return StripPatchSuffix(text[(text.LastIndexOf(' ') + 1)..]);
+    }
+
+    private static int MatchingClose(string text, int open)
+    {
+        var depth = 0;
+        for (var i = open; i < text.Length; i++)
+        {
+            if (text[i] == '<') depth++;
+            else if (text[i] == '>' && --depth == 0) return i;
+        }
+        return -1;
     }
 
     private static string StripPatchSuffix(string name)

@@ -28,7 +28,7 @@ public sealed partial class CrashReportSearchEntity : ITenantEntity
             Exception = crashReport.Exception,
             Url = crashReport.Url,
             CreatedAt = crashReport.CreatedAt,
-            Fingerprint = CrashReportFingerprint.Compute(lastExceptionTypeId, crashReport.Exception),
+            Fingerprint = CrashReportFingerprint.Compute(lastExceptionTypeId, crashReport.Exception, (string) crashReport.Url),
             FixedIn = null,
             TopInvolvedModuleId = involved.Count > 0 ? (string) involved[0].ModuleId : string.Empty,
             ModuleIds = crashReport.Modules.Select(x => (string) x.ModuleId).ToArray(),

@@ -47,9 +47,10 @@ internal sealed class CrashReportEventLogEventHandler(
             (string) crashReport.Url), SerializerContext.Default.CrashReportEventData);
 
         // Flushes the search rows of earlier reports in this transaction, so only the first report of a new fingerprint counts.
+        // Rows still without a fingerprint wait for the reconciliation job; until then no fingerprint can be called new.
         await unitOfWrite.SaveChangesAsync(ct);
         var isNewFingerprint = fingerprint.Length > 0 && !await unitOfWrite.Query<CrashReportSearchEntity>()
-            .AnyAsync(x => x.Fingerprint == fingerprint && x.Id != crashReport.Id, ct);
+            .AnyAsync(x => (x.Fingerprint == fingerprint || x.Fingerprint == "") && x.Id != crashReport.Id, ct);
 
         var createdEvent = EventLogEntity.Create(tenant, KnownEventTypes.CrashReportCreated, payloadJson, search.ModuleIds, search.ModPairs, now);
         unitOfWrite.Add(createdEvent);

@@ -90,7 +90,7 @@ internal sealed class ReconcileCrashReportSearchCommandHandler(
             if (rows.Count == 0) break;
 
             foreach (var row in rows)
-                row.Fingerprint = CrashReportFingerprint.Compute(row.LastExceptionTypeId, row.Exception);
+                row.Fingerprint = CrashReportFingerprint.Compute(row.LastExceptionTypeId, row.Exception, (string) row.Url);
             await unitOfWrite.SaveChangesAsync(ct);
 
             computed += rows.Count;
