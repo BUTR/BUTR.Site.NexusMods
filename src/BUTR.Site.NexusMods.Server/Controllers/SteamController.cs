@@ -1,161 +1,78 @@
-using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Models;
-using BUTR.Site.NexusMods.Server.Models.API;
-using BUTR.Site.NexusMods.Server.Models.Database;
-using BUTR.Site.NexusMods.Server.Options;
-using BUTR.Site.NexusMods.Server.Repositories;
-using BUTR.Site.NexusMods.Server.Services;
-using BUTR.Site.NexusMods.Server.Utils;
-using BUTR.Site.NexusMods.Server.Utils.BindingSources;
-using BUTR.Site.NexusMods.Server.Utils.Http.ApiResults;
-using BUTR.Site.NexusMods.Shared.Helpers;
+using BUTR.Site.NexusMods.Application.AppUser.Models;
+using BUTR.Site.NexusMods.Application.Authentication.Models;
+using BUTR.Site.NexusMods.Application.Dispatch;
+using BUTR.Site.NexusMods.Application.Steam.Commands.AddSteamToUser;
+using BUTR.Site.NexusMods.Application.Steam.Commands.AuthenticateViaOAuth2;
+using BUTR.Site.NexusMods.Application.Steam.Commands.RegisterViaOAuth2;
+using BUTR.Site.NexusMods.Application.Steam.Commands.RemoveSteamFromUser;
+using BUTR.Site.NexusMods.Application.Steam.Models;
+using BUTR.Site.NexusMods.Application.Steam.Queries.GetSteamOpenIdLinkUrl;
+using BUTR.Site.NexusMods.Application.Steam.Queries.GetSteamOpenIdUrl;
+using BUTR.Site.NexusMods.Application.Steam.Queries.GetSteamUserInfo;
+using BUTR.Site.NexusMods.Server.ApiResults;
+using BUTR.Site.NexusMods.Server.Authentication;
+using BUTR.Site.NexusMods.Server.RateLimiting;
+using BUTR.Site.NexusMods.Server.Tenant;
 
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.RateLimiting;
 
-using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace BUTR.Site.NexusMods.Server.Controllers;
 
-[ApiController, Route("api/v1/[controller]"), ButrNexusModsAuthorization, TenantNotRequired]
-public sealed class SteamController : ApiControllerBase
+[ApiController, Route("api/v1/[controller]/[action]"), AppAuthorization, TenantNone]
+public sealed class SteamController(ICommandDispatcher commandDispatcher, IQueryDispatcher queryDispatcher) : ApiControllerBase
 {
-    public sealed record SteamOpenIdUrlModel(string Url);
-
-
-    private readonly ISteamStorage _steamStorage;
-    private readonly SteamAPIOptions _options;
-    private readonly ISteamCommunityClient _steamCommunityClient;
-    private readonly ISteamAPIClient _steamAPIClient;
-    private readonly IUnitOfWorkFactory _unitOfWorkFactory;
-
-    public SteamController(ISteamStorage steamStorage, IOptions<SteamAPIOptions> options, ISteamCommunityClient steamCommunityClient, ISteamAPIClient steamAPIClient, IUnitOfWorkFactory unitOfWorkFactory)
+    [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimitPolicies.Authentication)]
+    public async Task<ApiResult<TokenResponse?>> AuthenticateViaOpenId(
+        [FromBody] AuthenticateViaOAuth2Command command, CancellationToken ct)
     {
-        _steamStorage = steamStorage;
-        _options = options.Value;
-        _steamCommunityClient = steamCommunityClient;
-        _steamAPIClient = steamAPIClient;
-        _unitOfWorkFactory = unitOfWorkFactory;
+        return ApiOk(await commandDispatcher.SendAsync(command, ct));
     }
 
-    [HttpPost]
-    public async Task<ApiResult<string?>> AddLinkAsync([FromQuery, Required] Dictionary<string, string> queries, CancellationToken ct)
+    [HttpPost, AllowAnonymous, EnableRateLimiting(RateLimitPolicies.Authentication)]
+    public async Task<ApiResult<TokenResponse?>> RegisterViaOpenId(
+        [FromBody] RegisterViaOAuth2Command command, CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var isValid = await _steamCommunityClient.ConfirmIdentityAsync(queries, ct);
-        if (!isValid)
-            return ApiBadRequest("Failed to link!");
-
-        if (!SteamUtils.TryParse(queries["openid.claimed_id"], out var steamId))
-            return ApiBadRequest("Failed to link!");
-        var steamUserId = SteamUserId.From(steamId);
-
-        var userInfo = await _steamAPIClient.GetUserInfoAsync(steamUserId, ct);
-
-        if (!await _steamStorage.CheckOwnedGamesAsync(userId, steamUserId))
-            return ApiBadRequest("Failed to link!");
-
-        if (userInfo is null || !await _steamStorage.UpsertAsync(userId, userInfo.Id, queries))
-            return ApiBadRequest("Failed to link!");
-
-        return ApiResult("Linked successful!");
+        return ApiOk(await commandDispatcher.SendAsync(command, ct));
     }
 
-    [HttpDelete]
-    public async Task<ApiResult<string?>> RemoveLinkAsync()
+    [HttpPost, AppBearerOnlyAuthorization]
+    public async Task<ApiResult<LinkIntegrationResultModel?>> AddLinkAsync(
+        [FromBody] AddSteamToUserCommand command, CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = HttpContext.GetSteamTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Unlinked successful!");
-
-        if (!await _steamStorage.RemoveAsync(userId, SteamUserId.From(tokens.ExternalId)))
-            return ApiBadRequest("Failed to unlink!");
-
-        return ApiResult("Unlinked successful!");
+        return ApiOk(await commandDispatcher.SendAsync(command, ct));
     }
 
-    [HttpGet("OpenIdUrl")]
-    public ApiResult<SteamOpenIdUrlModel?> GetOpenIdUrl()
+    [HttpDelete, AppBearerOnlyAuthorization]
+    public async Task<ApiResult> RemoveLinkAsync(
+        CancellationToken ct)
     {
-        var query = QueryString.Create(new Dictionary<string, string?>
-        {
-            ["openid.ns"] = "http://specs.openid.net/auth/2.0",
-            ["openid.mode"] = "checkid_setup",
-            ["openid.return_to"] = _options.RedirectUri,
-            ["openid.realm"] = _options.Realm,
-            ["openid.identity"] = "http://specs.openid.net/auth/2.0/identifier_select",
-            ["openid.claimed_id"] = "http://specs.openid.net/auth/2.0/identifier_select",
-        });
-        var steamLoginUrl = new UriBuilder("https://steamcommunity.com/openid/login") { Query = query.ToUriComponent() };
-
-        return ApiResult(new SteamOpenIdUrlModel(steamLoginUrl.ToString()));
+        return ApiOk(await commandDispatcher.SendAsync(new RemoveSteamFromUserCommand(), ct));
     }
 
-    [HttpGet("UserInfo")]
-    public async Task<ApiResult<SteamUserInfo?>> GetUserInfoAsync(CancellationToken ct)
+    [HttpGet, AllowAnonymous]
+    public async Task<ApiResult<SteamOpenIdUrlModel?>> OpenIdUrl(
+        CancellationToken ct)
     {
-        var tokens = HttpContext.GetSteamTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Failed to get the token!");
-
-        var result = await _steamAPIClient.GetUserInfoAsync(SteamUserId.From(tokens.ExternalId), ct);
-        return ApiResult(result);
+        return ApiOk(await queryDispatcher.QueryAsync(new GetSteamOpenIdUrlQuery(), ct));
     }
 
-
-    [HttpPost("ModuleManualLinks")]
-    [ButrNexusModsAuthorization(Roles = $"{ApplicationRoles.Administrator},{ApplicationRoles.Moderator}")]
-    public async Task<ApiResult<string?>> AddModuleManualLinkAsync([FromQuery, Required] SteamWorkshopModId modId, [FromQuery, Required] ModuleId moduleId, [BindTenant] TenantId tenant)
+    // The returned URL carries a nonce bound to the caller; AddLink accepts only an assertion that echoes it.
+    [HttpGet, AppBearerOnlyAuthorization]
+    public async Task<ApiResult<SteamOpenIdUrlModel?>> OpenIdLinkUrl(
+        CancellationToken ct)
     {
-        await using var unitOfWrite = _unitOfWorkFactory.CreateUnitOfWrite();
-
-        var steamWorkshopModToModule = new SteamWorkshopModToModuleEntity
-        {
-            TenantId = tenant,
-            SteamWorkshopModId = modId,
-            SteamWorkshopMod = unitOfWrite.UpsertEntityFactory.GetOrCreateSteamWorkshopMod(modId),
-            ModuleId = moduleId,
-            Module = unitOfWrite.UpsertEntityFactory.GetOrCreateModule(moduleId),
-            LinkType = ModToModuleLinkType.ByStaff,
-            LastUpdateDate = DateTimeOffset.UtcNow,
-        };
-        unitOfWrite.SteamWorkshopModModules.Upsert(steamWorkshopModToModule);
-
-        await unitOfWrite.SaveChangesAsync(CancellationToken.None);
-        return ApiResult("Linked successful!");
+        return ApiOk(await queryDispatcher.QueryAsync(new GetSteamOpenIdLinkUrlQuery(), ct));
     }
 
-    [HttpDelete("ModuleManualLinks")]
-    [ButrNexusModsAuthorization(Roles = $"{ApplicationRoles.Administrator},{ApplicationRoles.Moderator}")]
-    public async Task<ApiResult<string?>> RemoveModuleManualLinkAsync([FromQuery, Required] SteamWorkshopModId modId, [FromQuery, Required] ModuleId moduleId)
+    [HttpGet]
+    public async Task<ApiResult<SteamUserInfoModel?>> UserInfo(
+        CancellationToken ct)
     {
-        await using var unitOfWrite = _unitOfWorkFactory.CreateUnitOfWrite();
-
-        unitOfWrite.SteamWorkshopModModules
-            .Remove(x => x.ModuleId == moduleId && x.SteamWorkshopModId == modId && x.LinkType == ModToModuleLinkType.ByStaff);
-
-        await unitOfWrite.SaveChangesAsync(CancellationToken.None);
-        return ApiResult("Unlinked successful!");
-    }
-
-    [HttpPost("ModuleManualLinks/Paginated")]
-    [ButrNexusModsAuthorization(Roles = $"{ApplicationRoles.Administrator},{ApplicationRoles.Moderator}")]
-    public async Task<ApiResult<PagingData<LinkedByStaffModuleSteamWorkshopModsModel>?>> GetModuleManualLinkPaginatedAsync([FromBody, Required] PaginatedQuery query, CancellationToken ct)
-    {
-        await using var unitOfRead = _unitOfWorkFactory.CreateUnitOfRead();
-
-        var paginated = await unitOfRead.SteamWorkshopModModules.GetByStaffPaginatedAsync(query, ct);
-
-        return ApiPagingResult(paginated);
+        return ApiOk(await queryDispatcher.QueryAsync(new GetSteamUserInfoQuery(), ct));
     }
 }

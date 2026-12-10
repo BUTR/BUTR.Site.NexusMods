@@ -1,0 +1,142 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "hostRules": [
+    {
+      "hostType": "nuget",
+      "matchHost": "https://nuget.pkg.github.com/BUTR/",
+      "username": "Aragas",
+      "password": "{{ secrets.NUGET_KEY }}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "CrashReport.v13 deliberately stays on the v13 parser.",
+      "matchFileNames": ["src/BUTR.Site.NexusMods.Server.CrashReport.v13/*.csproj"],
+      "matchPackageNames": ["BUTR.CrashReport.Bannerlord.Parser"],
+      "enabled": false
+    },
+    {
+      "description": "Each CrashReport.vNN project pins one parser major; a new major needs a new project.",
+      "matchPackageNames": ["BUTR.CrashReport.Bannerlord.Parser"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "The DI analyzer targets an old Roslyn so older compilers can load it.",
+      "matchFileNames": ["src/BUTR.Site.NexusMods.DependencyInjection.Analyzer/*.csproj"],
+      "matchPackageNames": ["Microsoft.CodeAnalysis.CSharp"],
+      "enabled": false
+    },
+    {
+      "description": "Runtime packages, base images and the SDK ship together with each .NET servicing release.",
+      "groupName": ".NET",
+      "matchPackageNames": [
+        "Microsoft.AspNetCore.*",
+        "Microsoft.EntityFrameworkCore.*",
+        "Microsoft.Extensions.*",
+        "Microsoft.Bcl.*",
+        "System.*",
+        "mcr.microsoft.com/dotnet/**",
+        "dotnet-sdk"
+      ]
+    },
+    {
+      "groupName": "Npgsql",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Npgsql", "Npgsql.*"]
+    },
+    {
+      "groupName": "OpenTelemetry",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["OpenTelemetry.*"]
+    },
+    {
+      "groupName": "Roslyn",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Microsoft.CodeAnalysis.*"]
+    },
+    {
+      "groupName": "Mediator",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Mediator.*"]
+    },
+    {
+      "groupName": "NodaTime",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["NodaTime", "NodaTime.*"]
+    },
+    {
+      "groupName": "Polly",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Polly", "Polly.*"]
+    },
+    {
+      "groupName": "Quartz",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Quartz", "Quartz.*"]
+    },
+    {
+      "groupName": "Serilog",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Serilog", "Serilog.*"]
+    },
+    {
+      "groupName": "ILRepack",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["ILRepack", "ILRepack.*"]
+    },
+    {
+      "groupName": "Tests",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["xunit", "xunit.*", "Microsoft.NET.Test.Sdk", "coverlet.*", "Moq"]
+    },
+    {
+      "groupName": "TanStack",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["@tanstack/*"]
+    },
+    {
+      "groupName": "React",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"]
+    },
+    {
+      "groupName": "Vite",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["vite", "vitest", "@vitejs/*", "@vitest/*"]
+    },
+    {
+      "groupName": "Tailwind",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["tailwindcss", "@tailwindcss/*"]
+    },
+    {
+      "groupName": "Lint",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["eslint", "eslint-*", "@eslint/*", "typescript-eslint", "globals", "prettier"]
+    },
+    {
+      "groupName": "Testing",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["@testing-library/*", "@playwright/test", "jsdom"]
+    },
+    {
+      "groupName": "Fonts",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["@fontsource/*"]
+    },
+    {
+      "groupName": "GitHub Actions",
+      "matchManagers": ["github-actions"]
+    },
+    {
+      "description": "Auto-merge patch updates, plus digest pins and digest refreshes that keep the same version.",
+      "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"],
+      "automerge": true
+    }
+  ]
+}

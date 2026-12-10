@@ -1,0 +1,61 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- MSG0005: some domain events are published without a dedicated handler. -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Authentication\BUTR.Site.NexusMods.Authentication.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.DependencyInjection.Analyzer\BUTR.Site.NexusMods.DependencyInjection.Analyzer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.DependencyInjection\BUTR.Site.NexusMods.DependencyInjection.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Domain\BUTR.Site.NexusMods.Domain.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Parsing\BUTR.Site.NexusMods.Parsing.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Querying\BUTR.Site.NexusMods.Querying.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Server.CrashReport.v13\BUTR.Site.NexusMods.Server.CrashReport.v13.csproj" />
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Server.CrashReport.v14\BUTR.Site.NexusMods.Server.CrashReport.v14.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bannerlord.ModuleManager" />
+    <PackageReference Include="DistributedLock.Core" />
+    <PackageReference Include="FlareSolverrSharp" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Fluid.Core" />
+    <PackageReference Include="HtmlAgilityPack" />
+    <PackageReference Include="Mjml.Net" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Mediator.SourceGenerator">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="RateLimiter" />
+    <PackageReference Include="SteamKit2" />
+    <PackageReference Include="Microsoft.Extensions.Http.Polly" />
+    <PackageReference Include="Polly" />
+    <PackageReference Include="Polly.Contrib.WaitAndRetry" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="SteamWorkshop\Commands\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Shared\Services\EmailTemplates\*.mjml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BUTR.Site.NexusMods.Server.Tests" />
+  </ItemGroup>
+
+</Project>

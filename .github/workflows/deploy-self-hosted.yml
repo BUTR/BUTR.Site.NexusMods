@@ -1,9 +1,7 @@
 name: Deploy Docker Image on Self-Hosted
 
 on:
-  repository_dispatch:
-    types:
-      - deploy-docker-image
+  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -11,20 +9,17 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     environment:
-      name: 'self-hosted-backend'
-      url: 'https://vps2-sitenexusmods.aragas.org'
+      name: "self-hosted-backend"
+      url: "https://sitenexusmods3.butr.link"
     steps:
-    - name: multiple command
-      uses: appleboy/ssh-action@master
-      with:
-        #host: ${{ secrets.HOST }}
-        host: ${{ secrets.HOST_3 }}
-        #username: ${{ secrets.USERNAME }}
-        username: ${{ secrets.USERNAME_3 }}
-        #password: ${{ secrets.PASSWORD }}
-        password: ${{ secrets.PASSWORD_3 }}
-        #port: ${{ secrets.PORT }}
-        port: ${{ secrets.PORT_3 }}
-        script: |
-          docker image pull ghcr.io/butr/sitenexusmods2;
-          docker stack deploy --prune --resolve-image always -c /deploy/sitenexusmods2/docker-compose.yml sitenexusmods2;
+      - name: multiple command
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            docker image pull ghcr.io/butr/sitenexusmods3;
+            docker image pull ghcr.io/butr/sitenexusmods3-parsing;
+            docker stack deploy --prune --resolve-image always -c /deploy/sitenexusmods3/docker-compose.yml sitenexusmods3;

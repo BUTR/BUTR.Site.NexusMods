@@ -3,66 +3,176 @@ name: Publish Backend Docker Image
 on:
   push:
     branches:
-      - master
+      - v3
     paths:
       - '.github/workflows/backend-docker.yml'
-      - 'src/**'
-      - '!src/BUTR.Site.NexusMods.Client/**'
+      - '.dockerignore'
+      - 'GitVersion.yml'
       - 'build/**'
+      - 'src/**'
+      - '!src/frontend/**'
+      - '!src/BUTR.Site.NexusMods.Server.Tests/**'
+      - '!src/BUTR.Site.NexusMods.WasmTools/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
-  build-and-publish-docker:
+  # The image build has no .git, so the version is computed once here and passed in as a build argument.
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      semVer: ${{ steps.gitversion.outputs.semVer }}
     steps:
     - name: Checkout Repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@v3
+    - name: Install GitVersion
+      uses: gittools/actions/gitversion/setup@v4
       with:
-        platforms: all
+        versionSpec: '6.8.x'
+
+    - name: Determine Version
+      id: gitversion
+      uses: gittools/actions/gitversion/execute@v4
+
+  # One job per image and architecture, each on a native runner: no cross toolchain, and the two architectures no
+  # longer share one runner's CPUs. Each pushes its image by digest; `merge` tags the multi-arch index.
+  build:
+    needs: version
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      matrix:
+        image:
+          - name: server
+            repository: ghcr.io/butr/sitenexusmods3
+            dockerfile: ./src/BUTR.Site.NexusMods.Server/Dockerfile
+            title: BUTR.Site.NexusMods.Server
+            description: Backend API of the BUTR Nexus Mods site
+          - name: parsing
+            repository: ghcr.io/butr/sitenexusmods3-parsing
+            dockerfile: ./src/BUTR.Site.NexusMods.Parsing.Service/Dockerfile
+            title: BUTR.Site.NexusMods.Parsing.Service
+            description: Downloads and parses untrusted mod files and crash reports for the BUTR Nexus Mods site backend
+        arch:
+          - name: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
       id: buildx
-      uses: docker/setup-buildx-action@v3
-
-    - name: Cache Docker layers
-      uses: actions/cache@v4
-      with:
-        path: /tmp/.buildx-cache
-        key: ${{ runner.os }}-buildx-${{ github.sha }}
-        restore-keys: |
-          ${{ runner.os }}-buildx-
+      uses: docker/setup-buildx-action@v4
 
     - name: Login to Registry
-      uses: docker/login-action@v3
+      uses: docker/login-action@v4
       with:
         registry: ghcr.io
         username: BUTR
         password: ${{ secrets.TOKEN_GPR }}
 
-    - name: Build and Push
+    - name: Docker Metadata
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ${{ matrix.image.repository }}
+        labels: |
+          org.opencontainers.image.title=${{ matrix.image.title }}
+          org.opencontainers.image.description=${{ matrix.image.description }}
+          org.opencontainers.image.version=${{ needs.version.outputs.semVer }}
+
+    # Each image and architecture has its own cache scope; a shared one would be overwritten by the other builds.
+    - name: Build and Push by Digest
       id: docker_build
-      uses: docker/build-push-action@v6
+      uses: docker/build-push-action@v7
       with:
         builder: ${{ steps.buildx.outputs.name }}
         context: ./
-        file: ./src/BUTR.Site.NexusMods.Server/Dockerfile
-        platforms: linux/amd64,linux/arm64
-        push: true
-        tags: ghcr.io/butr/sitenexusmods2:latest
-        cache-from: type=local,src=/tmp/.buildx-cache
-        cache-to: type=local,dest=/tmp/.buildx-cache
+        file: ${{ matrix.image.dockerfile }}
+        platforms: ${{ matrix.arch.platform }}
+        labels: ${{ steps.meta.outputs.labels }}
+        outputs: type=image,name=${{ matrix.image.repository }},push-by-digest=true,name-canonical=true,push=true
+        build-args: |
+          VERSION=${{ needs.version.outputs.semVer }}
+          REVISION=${{ github.sha }}
+        provenance: mode=max
+        sbom: true
+        cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+        cache-to: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }},mode=max
 
-    - name: Image digest
-      run: echo ${{ steps.docker_build.outputs.digest }}
+    - name: Export Digest
+      run: |
+        mkdir -p "${{ runner.temp }}/digests"
+        digest="${{ steps.docker_build.outputs.digest }}"
+        touch "${{ runner.temp }}/digests/${digest#sha256:}"
 
-    - name: Trigger deploy-self-hosted.yml
-      uses: peter-evans/repository-dispatch@v3
+    - name: Upload Digest
+      uses: actions/upload-artifact@v7
       with:
-        token: ${{ secrets.TOKEN_GPR }}
-        repository: BUTR/BUTR.Site.NexusMods 
-        event-type: deploy-docker-image
+        name: digests-${{ matrix.image.name }}-${{ matrix.arch.name }}
+        path: ${{ runner.temp }}/digests/*
+        if-no-files-found: error
+        retention-days: 1
+
+  # Tags one multi-arch index per image from the per-architecture digests.
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image:
+          - name: server
+            repository: ghcr.io/butr/sitenexusmods3
+          - name: parsing
+            repository: ghcr.io/butr/sitenexusmods3-parsing
+    steps:
+    - name: Download Digests
+      uses: actions/download-artifact@v8
+      with:
+        pattern: digests-${{ matrix.image.name }}-*
+        merge-multiple: true
+        path: ${{ runner.temp }}/digests
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Login to Registry
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: BUTR
+        password: ${{ secrets.TOKEN_GPR }}
+
+    - name: Docker Metadata
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ${{ matrix.image.repository }}
+        tags: |
+          type=raw,value=latest
+          type=sha,format=long
+
+    - name: Create Manifest List and Push
+      working-directory: ${{ runner.temp }}/digests
+      run: |
+        docker buildx imagetools create \
+          $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+          $(printf '${{ matrix.image.repository }}@sha256:%s ' *)
+
+    - name: Inspect Image
+      run: docker buildx imagetools inspect ${{ matrix.image.repository }}:latest
+
+  # Called directly: a repository_dispatch would run master's (v2) deploy workflow instead.
+  deploy:
+    needs: merge
+    uses: ./.github/workflows/deploy-self-hosted.yml
+    secrets: inherit

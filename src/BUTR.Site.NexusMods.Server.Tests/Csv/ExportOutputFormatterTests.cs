@@ -1,5 +1,5 @@
-using BUTR.Site.NexusMods.Server.Utils.Csv;
-using BUTR.Site.NexusMods.Server.Utils.Csv.Utils;
+using BUTR.Site.NexusMods.Server.Csv;
+using BUTR.Site.NexusMods.Server.Csv.Services;
 
 using CsvHelper.Configuration.Attributes;
 
@@ -16,15 +16,21 @@ public class ExportOutputFormatterTests
     private class MockCsvFile : ICsvFile
     {
         [Name("Test"), Index(0)]
-        public string Test { get; init; }
+        public string Test { get; init; } = string.Empty;
 
         public static string GenerateFilename() => "mock.csv";
+    }
+
+    // CanWriteType is protected; expose it for testing.
+    private sealed class TestableExportOutputFormatter<TCsvFile> : ExportOutputFormatter<TCsvFile> where TCsvFile : ICsvFile
+    {
+        public bool CanWriteTypeExposed(Type? type) => CanWriteType(type);
     }
 
     [Fact]
     public void CanWriteType_ReturnsTrue_ForAssignableTypes()
     {
-        var formatter = new ExportOutputFormatter<MockCsvFile>();
+        var formatter = new TestableExportOutputFormatter<MockCsvFile>();
         Assert.True(formatter.CanWriteTypeExposed(typeof(MockCsvFile)));
         Assert.True(formatter.CanWriteTypeExposed(typeof(List<MockCsvFile>)));
     }
@@ -32,7 +38,7 @@ public class ExportOutputFormatterTests
     [Fact]
     public void CanWriteType_ReturnsFalse_ForNonAssignableTypes()
     {
-        var formatter = new ExportOutputFormatter<MockCsvFile>();
+        var formatter = new TestableExportOutputFormatter<MockCsvFile>();
         Assert.False(formatter.CanWriteTypeExposed(typeof(string)));
     }
 
@@ -48,7 +54,7 @@ public class ExportOutputFormatterTests
 
         await formatter.WriteResponseBodyAsync(context, Encoding.UTF8);
 
-        // Assert that the response body contains the expected CSV data
+        // TODO: assert the response body contains the expected CSV data.
     }
 
     [Fact]
@@ -63,7 +69,7 @@ public class ExportOutputFormatterTests
 
         await formatter.WriteResponseBodyAsync(context, Encoding.UTF8);
 
-        // Assert that the response body contains the expected CSV data
+        // TODO: assert the response body contains the expected CSV data.
     }
 
     [Fact]

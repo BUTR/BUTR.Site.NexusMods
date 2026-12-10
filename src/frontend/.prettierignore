@@ -1,0 +1,16 @@
+# Dependencies and build output
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.tanstack
+.vite
+
+# Lockfile and generated code
+pnpm-lock.yaml
+src/routeTree.gen.ts
+src/api/generated
+
+# Vendored .NET WebAssembly runtime bundle
+wasm

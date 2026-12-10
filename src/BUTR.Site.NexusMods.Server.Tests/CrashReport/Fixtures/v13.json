@@ -1,0 +1,92 @@
+{
+  "id": "6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f",
+  "version": 13,
+  "exception": {
+    "sourceModuleId": "Bannerlord.ButterLib",
+    "type": "System.MissingMethodException",
+    "message": "Method not found: 'Void TaleWorlds.CampaignSystem.Hero.SetName(TaleWorlds.Localization.TextObject)'.",
+    "callStack": "   at Bannerlord.ButterLib.HotKeys.HotKeyManager.Create(String modName)\n   at Bannerlord.ButterLib.SubModule.OnSubModuleLoad()",
+    "innerException": {
+      "sourceModuleId": null,
+      "type": "System.TypeLoadException",
+      "message": "Could not load type 'TaleWorlds.Localization.TextObject'.",
+      "callStack": "   at System.RuntimeTypeHandle.GetTypeByName(String name)",
+      "innerException": null,
+      "additionalMetadata": []
+    },
+    "additionalMetadata": []
+  },
+  "metadata": {
+    "gameName": "Bannerlord",
+    "gameVersion": "v1.1.6.26219",
+    "loaderPluginProviderName": "BUTRLoader",
+    "loaderPluginProviderVersion": "2.8.12",
+    "launcherType": "",
+    "launcherVersion": "",
+    "runtime": "",
+    "additionalMetadata": [
+      { "key": "BUTRLoaderVersion", "value": "2.8.12.0" },
+      { "key": "LauncherExVersion", "value": null }
+    ]
+  },
+  "modules": [
+    {
+      "id": "Bannerlord.ButterLib",
+      "name": "ButterLib",
+      "version": "v2.8.15.0",
+      "isExternal": false,
+      "isOfficial": false,
+      "isSingleplayer": true,
+      "isMultiplayer": false,
+      "url": "https://www.nexusmods.com/mountandblade2bannerlord/mods/2018",
+      "updateInfo": { "provider": "NexusMods", "value": "2018" },
+      "dependencyMetadatas": [
+        { "moduleOrPluginId": "Bannerlord.Harmony", "type": 1, "isOptional": false, "version": "v2.2.2", "additionalMetadata": [] },
+        { "moduleOrPluginId": "Native", "type": 2, "isOptional": true, "additionalMetadata": [] }
+      ],
+      "subModules": [
+        {
+          "name": "ButterLib",
+          "assemblyId": { "name": "Bannerlord.ButterLib.dll", "version": null, "publicKeyToken": null },
+          "entrypoint": "Bannerlord.ButterLib.SubModule",
+          "additionalMetadata": []
+        }
+      ],
+      "capabilities": [],
+      "additionalMetadata": [ { "key": "METADATA:MANAGED_BY_VORTEX", "value": "true" } ]
+    },
+    {
+      "id": "Bannerlord.Harmony",
+      "name": "Harmony",
+      "version": "v2.2.2.143",
+      "isOfficial": false,
+      "isSingleplayer": true,
+      "isMultiplayer": true,
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2859188632",
+      "updateInfo": null,
+      "dependencyMetadatas": [],
+      "subModules": [],
+      "capabilities": [],
+      "additionalMetadata": []
+    },
+    {
+      "id": "SandBoxCore",
+      "name": "Sandbox Core",
+      "version": "v1.1.6",
+      "isOfficial": true,
+      "isSingleplayer": true,
+      "isMultiplayer": false,
+      "url": null,
+      "additionalMetadata": []
+    }
+  ],
+  "involvedModules": [
+    { "moduleOrLoaderPluginId": "Bannerlord.ButterLib", "enhancedStacktraceFrameName": "HotKeyManager.Create", "additionalMetadata": [] }
+  ],
+  "enhancedStacktrace": [],
+  "assemblies": [],
+  "harmonyPatches": [],
+  "loaderPlugins": [],
+  "involvedLoaderPlugins": [],
+  "additionalMetadata": []
+}

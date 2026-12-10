@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- Also linked into the Native AOT parsing service. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BUTR.Site.NexusMods.Domain.Primitives\BUTR.Site.NexusMods.Domain.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AsmResolver.DotNet" />
+    <PackageReference Include="Bannerlord.ModuleManager" />
+    <PackageReference Include="SharpCompress" />
+    <PackageReference Include="SteamKit2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BUTR.Site.NexusMods.Server.Tests" />
+  </ItemGroup>
+
+</Project>

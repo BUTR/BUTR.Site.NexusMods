@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    Browser-wasm sidecar exposing the Bannerlord assembly tools (AsmResolver) to
+    the React app via [JSExport]. Build from this directory (global.json pins the
+    SDK band that carries the wasm-tools workload):
+
+      dotnet workload install wasm-tools
+      dotnet publish -c Release
+
+    The publish output (bin/Release/net11.0/publish/wwwroot/_framework/) replaces
+    src/frontend/wasm/; Vite inlines it into the worker started by
+    src/frontend/src/lib/wasm/wasmSidecar.ts.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Trim aggressively; this is a leaf tool bundle. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- dotnet.js imports every asset statically so Vite can bundle them; the files are committed to the
+         frontend, so stable names, no precompressed copies, no js source maps or native symbol map. -->
+    <WasmBundlerFriendlyBootConfig>true</WasmBundlerFriendlyBootConfig>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <CompressionEnabled>false</CompressionEnabled>
+    <WasmEmitSourceMap>false</WasmEmitSourceMap>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Remove="global.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AsmResolver.DotNet" />
+  </ItemGroup>
+
+</Project>

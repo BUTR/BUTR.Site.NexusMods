@@ -1,0 +1,150 @@
+{
+  "id": "0193b2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b",
+  "version": 14,
+  "exception": {
+    "sourceAssemblyId": { "name": "Bannerlord.UIExtenderEx", "version": "2.12.0.0", "publicKeyToken": null },
+    "sourceModuleId": "Bannerlord.UIExtenderEx",
+    "sourceLoaderPluginId": null,
+    "type": "System.InvalidOperationException",
+    "message": "Prefab 'ClanScreen' could not be patched: <Widget> \"Id\" & 'Name' contain ünïcödé — 日本語 and an emoji 🎮",
+    "callStack": "   at Bannerlord.UIExtenderEx.Prefabs2.PrefabComponent.Patch(XmlDocument document)\n   at TaleWorlds.GauntletUI.PrefabSystem.WidgetFactory.GetCustomType(String typeName)",
+    "innerException": {
+      "sourceAssemblyId": null,
+      "sourceModuleId": null,
+      "sourceLoaderPluginId": null,
+      "type": "System.Xml.XmlException",
+      "message": "Unexpected end of file has occurred. Line 12, position 3.",
+      "callStack": "   at System.Xml.XmlTextReaderImpl.Throw(Exception e)",
+      "innerException": {
+        "sourceModuleId": "Bannerlord.Harmony",
+        "type": "System.NullReferenceException",
+        "message": "Object reference not set to an instance of an object.",
+        "callStack": "   at HarmonyLib.PatchProcessor.Patch()",
+        "innerException": null,
+        "additionalMetadata": []
+      },
+      "additionalMetadata": [ { "key": "HResult", "value": "-2146232000" } ]
+    },
+    "additionalMetadata": []
+  },
+  "metadata": {
+    "gameName": "Bannerlord",
+    "gameVersion": "v1.2.12.77991",
+    "loaderPluginProviderName": "BLSE",
+    "loaderPluginProviderVersion": "1.6.2",
+    "launcherType": "BLSELauncherEx",
+    "launcherVersion": "1.6.2.0",
+    "runtime": ".NET Framework 4.8.9290.0",
+    "operatingSystemType": "WindowsOnWine",
+    "operatingSystemVersion": "Microsoft Windows NT 10.0.19045.0",
+    "additionalMetadata": [
+      { "key": "BLSEVersion", "value": "1.6.2" },
+      { "key": "LauncherExVersion", "value": "1.6.2.0" },
+      { "key": "BLSEVersion", "value": "ignored duplicate" },
+      { "key": "Steam", "value": "true" }
+    ]
+  },
+  "modules": [
+    {
+      "id": "Bannerlord.Harmony",
+      "name": "Harmony",
+      "version": "v2.3.3.207",
+      "isExternal": false,
+      "isOfficial": false,
+      "isSingleplayer": true,
+      "isMultiplayer": true,
+      "url": "https://www.nexusmods.com/mountandblade2bannerlord/mods/2006",
+      "updateInfo": { "provider": "NexusMods", "value": "2006" },
+      "dependencyMetadatas": [
+        { "moduleOrPluginId": "Native", "type": 1, "isOptional": false, "version": "v1.0.0", "versionRange": null, "additionalMetadata": [] }
+      ],
+      "subModules": [
+        {
+          "name": "Harmony",
+          "assemblyId": { "name": "Bannerlord.Harmony.dll", "version": "2.3.3.207", "publicKeyToken": null },
+          "entrypoint": "Bannerlord.Harmony.SubModule",
+          "additionalMetadata": [ { "key": "METADATA:Assembly", "value": "0Harmony.dll" } ]
+        }
+      ],
+      "capabilities": [ { "name": "Patching", "description": "Runtime method patching" } ],
+      "additionalMetadata": [
+        { "key": "METADATA:MANAGED_BY_VORTEX", "value": "false" },
+        { "key": "METADATA:NullValue", "value": null },
+        { "key": "METADATA:<b>html</b>", "value": "a < b && c > d" }
+      ]
+    },
+    {
+      "id": "Bannerlord.UIExtenderEx",
+      "name": "UIExtenderEx",
+      "version": "v2.12.0",
+      "isExternal": true,
+      "isOfficial": false,
+      "isSingleplayer": true,
+      "isMultiplayer": false,
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2859232415",
+      "updateInfo": null,
+      "dependencyMetadatas": [],
+      "subModules": [],
+      "capabilities": [],
+      "additionalMetadata": []
+    },
+    {
+      "id": "Native",
+      "name": "Native",
+      "version": "v1.2.12",
+      "isExternal": false,
+      "isOfficial": true,
+      "isSingleplayer": true,
+      "isMultiplayer": true,
+      "url": "",
+      "updateInfo": null,
+      "dependencyMetadatas": [],
+      "subModules": [],
+      "capabilities": [],
+      "additionalMetadata": []
+    },
+    {
+      "id": "Bannerlord.Harmony",
+      "name": "Harmony (duplicate entry, dropped)",
+      "version": "v9.9.9",
+      "isOfficial": false,
+      "isSingleplayer": false,
+      "isMultiplayer": false,
+      "url": null,
+      "additionalMetadata": []
+    },
+    {
+      "id": "Ünïcödé.Mod",
+      "name": "モッド",
+      "version": "e1.0.0",
+      "isOfficial": false,
+      "isSingleplayer": true,
+      "isMultiplayer": false,
+      "url": "https://www.nexusmods.com/mountandblade2bannerlord/mods/abc",
+      "additionalMetadata": []
+    }
+  ],
+  "involvedModules": [
+    { "moduleOrLoaderPluginId": "Bannerlord.UIExtenderEx", "enhancedStacktraceFrameName": "PrefabComponent.Patch", "additionalMetadata": [] },
+    { "moduleOrLoaderPluginId": "Bannerlord.Harmony", "enhancedStacktraceFrameName": "PatchProcessor.Patch", "additionalMetadata": [] },
+    { "moduleOrLoaderPluginId": "Bannerlord.UIExtenderEx", "enhancedStacktraceFrameName": "again", "additionalMetadata": [] }
+  ],
+  "enhancedStacktrace": [
+    {
+      "frameDescription": "at Bannerlord.UIExtenderEx.Prefabs2.PrefabComponent.Patch",
+      "methodFromStackframeIssue": false,
+      "ilOffset": 12,
+      "nativeOffset": 42,
+      "executingMethod": null,
+      "originalMethod": null,
+      "patchMethods": [],
+      "additionalMetadata": []
+    }
+  ],
+  "assemblies": [],
+  "nativeModules": [],
+  "harmonyPatches": [],
+  "loaderPlugins": [],
+  "involvedLoaderPlugins": [],
+  "additionalMetadata": [ { "key": "Notes", "value": "fixture" } ]
+}

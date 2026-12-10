@@ -1,90 +1,50 @@
-using BUTR.Site.NexusMods.Server.Extensions;
-using BUTR.Site.NexusMods.Server.Services;
+using BUTR.Site.NexusMods.Application.AppUser.Models;
+using BUTR.Site.NexusMods.Application.Dispatch;
+using BUTR.Site.NexusMods.Application.GOG.Commands.AddGOGToUser;
+using BUTR.Site.NexusMods.Application.GOG.Commands.RemoveGOGFromUser;
+using BUTR.Site.NexusMods.Application.GOG.Models;
+using BUTR.Site.NexusMods.Application.GOG.Queries.GetGOGOAuthUrl;
+using BUTR.Site.NexusMods.Application.GOG.Queries.GetGOGUserInfo;
+using BUTR.Site.NexusMods.Server.ApiResults;
+using BUTR.Site.NexusMods.Server.Authentication;
+using BUTR.Site.NexusMods.Server.Tenant;
 using BUTR.Site.NexusMods.Server.Utils;
-using BUTR.Site.NexusMods.Server.Utils.Http.ApiResults;
 
 using Microsoft.AspNetCore.Mvc;
 
-using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace BUTR.Site.NexusMods.Server.Controllers;
 
-[ApiController, Route("api/v1/[controller]"), ButrNexusModsAuthorization, TenantNotRequired]
-public sealed class GOGController : ApiControllerBase
+[ApiController, Route("api/v1/[controller]"), AppAuthorization, TenantNone]
+public sealed class GOGController(ICommandDispatcher commandDispatcher, IQueryDispatcher queryDispatcher) : ApiControllerBase
 {
-    public sealed record GOGOAuthUrlModel(string Url);
-
-    private readonly IGOGStorage _gogStorage;
-    private readonly IGOGAuthClient _gogAuthClient;
-    private readonly IGOGEmbedClient _gogEmbedClient;
-
-    public GOGController(IGOGStorage gogStorage, IGOGAuthClient gogAuthClient, IGOGEmbedClient gogEmbedClient)
+    [HttpPost, AppBearerOnlyAuthorization]
+    public async Task<ApiResult<LinkIntegrationResultModel?>> AddLinkAsync(
+        [FromBody] AddGOGToUserCommand command, CancellationToken ct)
     {
-        _gogStorage = gogStorage;
-        _gogAuthClient = gogAuthClient;
-        _gogEmbedClient = gogEmbedClient;
+        return ApiOk(await commandDispatcher.SendAsync(command, ct));
     }
 
-    [HttpPost]
-    public async Task<ApiResult<string?>> AddLinkAsync([FromQuery, Required] string code, CancellationToken ct)
+    [HttpDelete, AppBearerOnlyAuthorization]
+    public async Task<ApiResult> RemoveLinkAsync(
+        CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = await _gogAuthClient.CreateTokensAsync(code, ct);
-        if (tokens is null)
-            return ApiBadRequest("Failed to link!");
-
-        if (!await _gogStorage.CheckOwnedGamesAsync(userId, tokens.UserId, tokens))
-            return ApiBadRequest("Failed to link!");
-
-        if (!await _gogStorage.UpsertAsync(userId, tokens.UserId, tokens))
-            return ApiBadRequest("Failed to link!");
-
-        return ApiResult("Linked successful!");
+        return ApiOk(await commandDispatcher.SendAsync(new RemoveGOGFromUserCommand(), ct));
     }
 
-    [HttpDelete]
-    public async Task<ApiResult<string?>> RemoveLinkAsync()
+    [HttpGet("[action]"), AppBearerOnlyAuthorization]
+    public async Task<ApiResult<GOGOAuthUrlModel?>> OAuthUrl(
+        CancellationToken ct)
     {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = HttpContext.GetGOGTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Unlinked successful!");
-
-        if (!await _gogStorage.RemoveAsync(userId, tokens.ExternalId))
-            return ApiBadRequest("Failed to unlink!");
-
-        return ApiResult("Unlinked successful!");
+        return ApiOk(await queryDispatcher.QueryAsync(new GetGOGOAuthUrlQuery(), ct));
     }
 
-    [HttpGet("OAuthUrl")]
-    public ApiResult<GOGOAuthUrlModel?> GetOAuthUrl()
+    [HttpGet("[action]")]
+    public async Task<ApiResult<GOGUserInfoModel?>> UserInfo(
+        CancellationToken ct)
     {
-        return ApiResult(new GOGOAuthUrlModel(_gogAuthClient.GetOAuth2Url()));
-    }
-
-    [HttpGet("UserInfo")]
-    public async Task<ApiResult<GOGUserInfo?>> GetUserInfoAsync(CancellationToken ct)
-    {
-        var userId = HttpContext.GetUserId();
-
-        var tokens = HttpContext.GetGOGTokens();
-
-        if (tokens?.Data is null)
-            return ApiBadRequest("Failed to get the token!");
-
-        var refreshed = await _gogAuthClient.GetOrRefreshTokensAsync(tokens.Data, ct);
-        if (refreshed is null)
-            return ApiResult<GOGUserInfo?>(null);
-
-        if (tokens.Data.AccessToken != refreshed.AccessToken)
-            await _gogStorage.UpsertAsync(userId, refreshed.UserId, refreshed);
-
-        var result = await _gogEmbedClient.GetUserInfoAsync(refreshed.AccessToken, ct);
-        return ApiResult(result);
+        return ApiOk(await queryDispatcher.QueryAsync(new GetGOGUserInfoQuery(), ct));
     }
 }

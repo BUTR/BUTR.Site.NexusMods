@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "BUTR.Site.NexusMods.Parsing.Service": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "launchBrowser": false
+    }
+  }
+}

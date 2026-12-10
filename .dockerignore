@@ -1,0 +1,33 @@
+# Build context is the repository root for both backend images (server and mod parsing service); send only what they read.
+*
+!build/
+!src/
+
+# Not part of either image build.
+src/frontend/
+src/BUTR.Site.NexusMods.Server.Tests/
+src/BUTR.Site.NexusMods.WasmTools/
+src/BUTR.Site.NexusMods.Server.json
+src/.spectral.yml
+**/Dockerfile*
+**/.dockerignore
+
+# Build output and IDE state.
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+**/*.DotSettings.user
+
+# Local configuration, secrets and data must never reach the image.
+**/appsettings.Development*.json
+**/appsettings.Local*.json
+**/*.sqlite3*
+**/steam-refresh-token*
+**/.env
+**/.env.*
+**/secrets*.json
+**/*.pfx
+**/*.key
