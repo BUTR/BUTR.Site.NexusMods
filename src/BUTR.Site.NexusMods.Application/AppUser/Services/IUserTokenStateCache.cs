@@ -1,6 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 using BUTR.Site.NexusMods.Domain.Primitives;
+
+using System.Diagnostics.CodeAnalysis;
 
 namespace BUTR.Site.NexusMods.Application.AppUser.Services;
 

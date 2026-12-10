@@ -1,7 +1,7 @@
-using BUTR.Site.NexusMods.Domain.Primitives;
 using BUTR.Site.NexusMods.Domain;
 using BUTR.Site.NexusMods.Domain.Dispatch;
 using BUTR.Site.NexusMods.Domain.Events;
+using BUTR.Site.NexusMods.Domain.Primitives;
 using BUTR.Site.NexusMods.Domain.Repository;
 using BUTR.Site.NexusMods.Domain.Services;
 

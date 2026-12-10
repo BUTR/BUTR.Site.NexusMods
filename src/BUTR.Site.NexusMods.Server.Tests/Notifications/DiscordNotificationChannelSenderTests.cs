@@ -103,7 +103,8 @@ public sealed class DiscordNotificationChannelSenderTests
             if (request.RequestUri!.AbsolutePath.EndsWith("/users/@me/channels", StringComparison.Ordinal))
                 response.Content = new StringContent("{\"id\":\"555\"}", System.Text.Encoding.UTF8, "application/json");
             return response;
-        })) { BaseAddress = new Uri("https://discord.com/api/") };
+        }))
+        { BaseAddress = new Uri("https://discord.com/api/") };
         var options = Microsoft.Extensions.Options.Options.Create(new DiscordOptions { ClientId = "id", ClientSecret = "secret", RedirectUri = "https://example.invalid/", BotToken = "bot" });
         var factory = new Mock<IUnitOfWorkFactory>();
         if (discordUserId is not null)

@@ -8,8 +8,8 @@ using BUTR.Site.NexusMods.Application.Dispatch;
 using BUTR.Site.NexusMods.Application.Shared.Models;
 using BUTR.Site.NexusMods.Server.ApiResults;
 using BUTR.Site.NexusMods.Server.Authentication;
-using BUTR.Site.NexusMods.Server.RateLimiting;
 using BUTR.Site.NexusMods.Server.Extensions;
+using BUTR.Site.NexusMods.Server.RateLimiting;
 using BUTR.Site.NexusMods.Server.Tenant;
 
 using Microsoft.AspNetCore.Authorization;
