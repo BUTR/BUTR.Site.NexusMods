@@ -79,7 +79,8 @@ public sealed class ParsingContractTests
         var response = ModParseResponse.Settled(
             new[] { Model(json: """{"Id":"Mod","Nested":{"List":[1,"two",null]}}""") },
             new[] { ParseErrors.From(new InvalidOperationException("Failed to parse 'a/SubModule.xml'", new FormatException("bad version"))) })
-            with { FileName = "Mod-1-0.zip", BudgetSpent = new ParseBudgetUsage(2, 100, 5) };
+            with
+        { FileName = "Mod-1-0.zip", BudgetSpent = new ParseBudgetUsage(2, 100, 5) };
 
         var copy = RoundTrip(response, ParsingJsonContext.Default.ModParseResponse);
 

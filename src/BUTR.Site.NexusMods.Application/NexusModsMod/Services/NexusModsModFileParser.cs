@@ -187,7 +187,10 @@ internal sealed class NexusModsModFileParser : INexusModsModFileParser
             case SourceParseStatus.Unreadable:
                 return SourceOutcome.Unreadable(ModParseResults.Diagnostics(response)) with
                 {
-                    ObjectMissing = response.ObjectMissing, Transient = response.Transient, FileName = fileName, BudgetSpent = budgetSpent,
+                    ObjectMissing = response.ObjectMissing,
+                    Transient = response.Transient,
+                    FileName = fileName,
+                    BudgetSpent = budgetSpent,
                 };
             case SourceParseStatus.Failed:
                 throw ModParseResults.Failure(response);

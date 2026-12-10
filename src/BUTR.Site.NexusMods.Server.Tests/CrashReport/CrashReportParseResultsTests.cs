@@ -8,10 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using NodaTime;
 
+using System.Buffers;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using System.Buffers;
 
 namespace BUTR.Site.NexusMods.Server.Tests.CrashReport;
 

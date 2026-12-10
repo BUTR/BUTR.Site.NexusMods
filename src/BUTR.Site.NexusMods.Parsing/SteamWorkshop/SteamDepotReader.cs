@@ -89,7 +89,8 @@ public static class SteamDepotReader
         }
 
         return ModParseResponse.Settled(manifests.Select(ModuleManifestParsers.ToModel).ToArray(), exceptions.Select(ParseErrors.From).ToArray())
-            with { BudgetSpent = budget.Spent };
+            with
+        { BudgetSpent = budget.Spent };
     }
 
     private static async Task<T> WithServerRetryAsync<T>(IReadOnlyCollection<Uri> servers, Func<Uri, Task<T>> action, CancellationToken ct)
