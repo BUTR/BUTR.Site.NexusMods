@@ -19,7 +19,7 @@ public static class UserModAccess
             .Union(OwnedListings(queryContext, userId).Where(l => l.ModId != null).Select(l => l.ModId!.Value));
 
     /// <summary>The listings whose linked modules and mod pairs grant the user crash-report visibility.</summary>
-    private static IQueryable<ModListingEntity> UserListings(IQueryContext queryContext, AppUserId userId)
+    public static IQueryable<ModListingEntity> UserListings(IQueryContext queryContext, AppUserId userId)
     {
         var modIds = LinkedModIds(queryContext, userId);
         return queryContext.Query<ModListingEntity>().Where(l =>
@@ -137,10 +137,13 @@ public static class UserModAccess
                 .Distinct()
                 .ToArrayAsync(ct);
 
-        return g => ownFeedbackFingerprints.Contains(g.Fingerprint)
-                    || g.ModuleIds.Intersect(visibleModuleIds).Any()
-                    || g.ModPairs.Intersect(modPairStrings).Any();
+        return BuildCrashReportGroupVisibilityFilter(visibleModuleIds, modPairStrings, ownFeedbackFingerprints);
     }
+
+    public static Expression<Func<CrashReportGroupSearchEntity, bool>> BuildCrashReportGroupVisibilityFilter(string[] visibleModuleIds, List<string> modPairStrings, string[] ownFeedbackFingerprints) =>
+        g => ownFeedbackFingerprints.Contains(g.Fingerprint)
+             || g.ModuleIds.Intersect(visibleModuleIds).Any()
+             || g.ModPairs.Intersect(modPairStrings).Any();
 
     public static Expression<Func<EventLogEntity, bool>> BuildEventVisibilityFilter(string[] visibleModuleIds, List<string> modPairStrings) =>
         x => x.ModuleIds.Intersect(visibleModuleIds).Any()

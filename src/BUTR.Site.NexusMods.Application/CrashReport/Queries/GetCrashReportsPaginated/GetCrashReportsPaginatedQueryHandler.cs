@@ -1,5 +1,6 @@
 using BUTR.Site.NexusMods.Application.CrashReport.Models;
 using BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPaginated;
+using BUTR.Site.NexusMods.Application.Paging;
 using BUTR.Site.NexusMods.Application.Queries;
 using BUTR.Site.NexusMods.Application.Shared;
 using BUTR.Site.NexusMods.Application.Shared.Services;
@@ -16,6 +17,8 @@ using BUTR.Site.NexusMods.Querying.Paging;
 
 using Microsoft.EntityFrameworkCore;
 
+using NodaTime;
+
 using System.Linq.Expressions;
 
 namespace BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPagingStream;
@@ -23,9 +26,26 @@ namespace BUTR.Site.NexusMods.Application.CrashReport.Queries.GetCrashReportsPag
 internal sealed class GetCrashReportsPaginatedQueryHandler(
     ITenantContextAccessor tenantContextAccessor,
     ICurrentUserService userService,
-    IUnitOfWorkFactory unitOfWorkFactory) : IPagingQueryHandler<GetCrashReportsPaginatedQuery, UserCrashReportModel>
+    IUnitOfWorkFactory unitOfWorkFactory) :
+    IPagingQueryHandler<GetCrashReportsPaginatedQuery, UserCrashReportModel>,
+    IPagingQueryHandler<GetCrashReportsCreatedBetweenQuery, UserCrashReportModel>
 {
-    public async ValueTask<Result<Paging<UserCrashReportModel>?>> Handle(GetCrashReportsPaginatedQuery query, CancellationToken ct)
+    public ValueTask<Result<Paging<UserCrashReportModel>?>> Handle(GetCrashReportsPaginatedQuery query, CancellationToken ct) =>
+        HandleAsync(query, null, ct);
+
+    public ValueTask<Result<Paging<UserCrashReportModel>?>> Handle(GetCrashReportsCreatedBetweenQuery query, CancellationToken ct) =>
+        HandleAsync(query, CreatedBetween(query.CreatedFrom, query.CreatedTo), ct);
+
+    /// <summary>On the upload time: <paramref name="from"/> inclusive, <paramref name="to"/> exclusive, either open.</summary>
+    internal static Expression<Func<CrashReportSearchEntity, bool>>? CreatedBetween(Instant? from, Instant? to) => (from, to) switch
+    {
+        ({ } f, { } t) => x => x.CreatedAt >= f && x.CreatedAt < t,
+        ({ } f, null) => x => x.CreatedAt >= f,
+        (null, { } t) => x => x.CreatedAt < t,
+        _ => null,
+    };
+
+    private async ValueTask<Result<Paging<UserCrashReportModel>?>> HandleAsync(PagingQuery<UserCrashReportModel> query, Expression<Func<CrashReportSearchEntity, bool>>? extraPredicate, CancellationToken ct)
     {
         var tenant = tenantContextAccessor.Current;
         var userId = userService.UserId;
@@ -93,6 +113,8 @@ internal sealed class GetCrashReportsPaginatedQueryHandler(
         }
 
         var predicate = moduleFilter is null ? visibility : visibility.AndAlso(moduleFilter);
+        if (extraPredicate is not null)
+            predicate = predicate.AndAlso(extraPredicate);
         if (reportFileId is { } fileId)
         {
             var reportIds = await unitOfRead.Query<CrashReportToFileIdEntity>()
